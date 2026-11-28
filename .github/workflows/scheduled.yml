@@ -52,9 +52,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
 
       - name: Run govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck -show verbose ./...
+        run: make vulncheck
 
   report-failures:
     name: Report Failures
@@ -62,23 +60,32 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     needs: [full-test-suite, dependency-audit]
     if: failure()
     steps:
-      - name: Create issue on failure
+      - name: Create or update failure issue
         uses: actions/github-script@v7
         with:
           script: |
-            const title = `Scheduled tests failed on ${new Date().toISOString().split('T')[0]}`;
-            const body = `
-            The scheduled test run has failed.
+            const date = new Date().toISOString().split('T')[0];
+            const runUrl = `${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}`;
 
-            **Workflow Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.runId
+            });
+            const failedJobs = jobs
+              .filter(job => job.conclusion === 'failure')
+              .map(job => `- [${job.name}](${job.html_url})`)
+              .join('\n') || '- (unable to determine failed jobs)';
 
-            Please investigate the failures.
-            `;
+            const details = `**Workflow Run:** ${runUrl}
 
-            // Check if issue already exists
+            **Failed jobs:**
+            ${failedJobs}`;
+
             const issues = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -86,12 +93,22 @@ jobs:
               labels: 'scheduled-test-failure'
             });
 
-            if (issues.data.length === 0) {
-              await github.rest.issues.create({
+            // Comment on the open issue so repeat failures stay visible instead of being
+            // swallowed by the dedupe; a stale issue would otherwise hide new regressions.
+            if (issues.data.length > 0) {
+              await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                title: title,
-                body: body,
-                labels: ['scheduled-test-failure', 'bug']
+                issue_number: issues.data[0].number,
+                body: `Scheduled tests failed again on ${date}.\n\n${details}`
               });
+              return;
             }
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Scheduled tests failed on ${date}`,
+              body: `The scheduled test run has failed.\n\n${details}\n\nPlease investigate the failures.`,
+              labels: ['scheduled-test-failure', 'bug']
+            });

@@ -111,6 +111,22 @@ jobs:
           path: coverage.out
           retention-days: 30
 
+  vulnerability-scan:
+    name: Go Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run govulncheck (via Makefile)
+        run: make vulncheck
+
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
@@ -354,6 +370,7 @@ jobs:
       [
         code-quality,
         unit-tests,
+        vulnerability-scan,
         integration-tests,
         sqlite-integration-tests,
         build,
@@ -369,6 +386,7 @@ jobs:
           echo "|-----|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Code Quality | ${{ needs.code-quality.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Unit Tests | ${{ needs.unit-tests.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Vulnerability Scan | ${{ needs.vulnerability-scan.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Integration Tests | ${{ needs.integration-tests.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| SQLite Integration Tests | ${{ needs.sqlite-integration-tests.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Build | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
@@ -376,6 +394,7 @@ jobs:
 
           if [[ "${{ needs.code-quality.result }}" == "failure" ]] || \
              [[ "${{ needs.unit-tests.result }}" == "failure" ]] || \
+             [[ "${{ needs.vulnerability-scan.result }}" == "failure" ]] || \
              [[ "${{ needs.integration-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.sqlite-integration-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.build.result }}" == "failure" ]] || \
