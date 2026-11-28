@@ -82,6 +82,7 @@ else
 	export ARCHIVE_EXT = .tar.gz
 endif
 GOLANGCI_LINT_VERSION ?= v2.5.0
+GOVULNCHECK_VERSION ?= v1.9.0
 TOOL_BIN_DIR := $(CURDIR)/bin
 GOLANGCI_LINT_BIN := $(TOOL_BIN_DIR)/$(GOLANGCI_LINT)
 
@@ -434,6 +435,15 @@ check-linter:
 .PHONY: lint
 lint: check-linter
 	$(GOLANGCI_LINT) run --build-tags=$(GOLANGCI_LINT_TAGS) --timeout=20m
+
+################################################################################
+# Target: vulncheck                                                            #
+################################################################################
+# go run pins the exact $(GOVULNCHECK_VERSION) so CI and local scans agree,
+# regardless of any govulncheck already on PATH.
+.PHONY: vulncheck
+vulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -show verbose ./...
 
 ################################################################################
 # Target: deps (download Go dependencies)                                      #

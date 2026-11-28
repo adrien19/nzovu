@@ -64,6 +64,7 @@ Before starting the implementation of any request, you MUST REVIEW the following
 ## Important Commands
 
 - Linting: `make lint`
+- Vulnerability scan: `make vulncheck`
 - Formatting imports: `make format`
 - Code generation: `make gen-proto`
 - Build test image: `make build-test-image`

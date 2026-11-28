@@ -175,6 +175,9 @@ make test
 # Run linting
 make lint
 
+# Scan for known Go vulnerabilities
+make vulncheck
+
 # Run formatting
 make format
 
@@ -410,6 +413,7 @@ Your PR must pass these checks:
 - ✅ **Code Quality & Linting** - golangci-lint passes
 - ✅ **Unit Tests** - All tests pass with good coverage
 - ✅ **Integration Tests** - Integration tests pass
+- ✅ **Vulnerability Scan** - govulncheck finds no reachable vulnerabilities
 - ✅ **Build** - Binaries build successfully
 - ✅ **Docker Build** - Docker image builds (for relevant changes)
 
@@ -423,6 +427,9 @@ make ci-lint
 
 # Tests (CI format with coverage)
 make ci-test
+
+# Vulnerability scan (same pinned govulncheck as CI)
+make vulncheck
 
 # Build (CI format)
 make ci-build
