@@ -123,15 +123,42 @@ func LoggingInterceptor(logger *log.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
+// AuthFailureLimit bounds failed authentication attempts per client connection
+// identity. A RequestsPerSecond of zero disables the limit.
+type AuthFailureLimit struct {
+	RequestsPerSecond float64
+	Burst             int
+	MaxBuckets        int
+}
+
 // AuthInterceptor handles authentication and authorization
-func AuthInterceptor(logger *log.Logger, enabled bool, validAPIKeys []string) grpc.UnaryServerInterceptor {
+func AuthInterceptor(logger *log.Logger, enabled bool, validAPIKeys []string, failureLimit AuthFailureLimit) grpc.UnaryServerInterceptor {
+	var failures *rateLimiter
+	if failureLimit.RequestsPerSecond > 0 {
+		failures = newRateLimiter(failureLimit.RequestsPerSecond, failureLimit.Burst, failureLimit.MaxBuckets)
+	}
+	recordFailure := func(clientID string) {
+		if failures != nil {
+			failures.allow(clientID, time.Now())
+		}
+	}
+
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		if !enabled {
 			return handler(ctx, req)
 		}
 
+		clientID := connectionClientID(ctx)
+		// Reject before comparing credentials so a throttled client cannot keep
+		// learning which keys are valid.
+		if failures != nil && failures.exhausted(clientID, time.Now()) {
+			logger.WarnWithFields("gRPC authentication throttled", "client", clientID, "method", info.FullMethod)
+			return nil, status.Error(codes.ResourceExhausted, "too many failed authentication attempts")
+		}
+
 		md, ok := metadata.FromIncomingContext(ctx)
 		if !ok {
+			recordFailure(clientID)
 			return nil, status.Error(codes.Unauthenticated, "missing credentials")
 		}
 
@@ -150,7 +177,8 @@ func AuthInterceptor(logger *log.Logger, enabled bool, validAPIKeys []string) gr
 			}
 		}
 
-		logger.WarnWithFields("gRPC authentication failed", "method", info.FullMethod)
+		recordFailure(clientID)
+		logger.WarnWithFields("gRPC authentication failed", "client", clientID, "method", info.FullMethod)
 		return nil, status.Error(codes.Unauthenticated, "invalid credentials")
 	}
 }
@@ -244,14 +272,7 @@ func (l *rateLimiter) allow(clientID string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if now.Sub(l.lastCleanup) >= time.Minute {
-		for id, bucket := range l.buckets {
-			if now.Sub(bucket.lastSeen) >= l.staleAfter {
-				delete(l.buckets, id)
-			}
-		}
-		l.lastCleanup = now
-	}
+	l.cleanupLocked(now)
 
 	bucket, ok := l.buckets[clientID]
 	if !ok {
@@ -262,11 +283,7 @@ func (l *rateLimiter) allow(clientID string, now time.Time) bool {
 		l.buckets[clientID] = bucket
 	}
 
-	bucket.tokens += now.Sub(bucket.updated).Seconds() * l.requestsPerSecond
-	if bucket.tokens > l.burst {
-		bucket.tokens = l.burst
-	}
-	bucket.updated = now
+	l.refillLocked(bucket, now)
 	bucket.lastSeen = now
 	if bucket.tokens < 1 {
 		return false
@@ -275,10 +292,51 @@ func (l *rateLimiter) allow(clientID string, now time.Time) bool {
 	return true
 }
 
+// exhausted reports whether clientID has no tokens left without consuming one.
+func (l *rateLimiter) exhausted(clientID string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.cleanupLocked(now)
+
+	bucket, ok := l.buckets[clientID]
+	if !ok {
+		return false
+	}
+	l.refillLocked(bucket, now)
+	return bucket.tokens < 1
+}
+
+func (l *rateLimiter) cleanupLocked(now time.Time) {
+	if now.Sub(l.lastCleanup) < time.Minute {
+		return
+	}
+	for id, bucket := range l.buckets {
+		if now.Sub(bucket.lastSeen) >= l.staleAfter {
+			delete(l.buckets, id)
+		}
+	}
+	l.lastCleanup = now
+}
+
+func (l *rateLimiter) refillLocked(bucket *clientBucket, now time.Time) {
+	bucket.tokens += now.Sub(bucket.updated).Seconds() * l.requestsPerSecond
+	if bucket.tokens > l.burst {
+		bucket.tokens = l.burst
+	}
+	bucket.updated = now
+}
+
 func rateLimitClientID(ctx context.Context) string {
 	if principal, ok := ctx.Value(authenticatedPrincipalKey{}).(string); ok && principal != "" {
 		return principal
 	}
+	return connectionClientID(ctx)
+}
+
+// connectionClientID identifies the caller's network origin, using the signed
+// gateway identity for HTTP requests proxied through the gateway.
+func connectionClientID(ctx context.Context) string {
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		if clientIDs := md.Get(gatewayClientIDMetadataKey); len(clientIDs) == 1 && clientIDs[0] != "" {
 			if clientID, valid := verifiedGatewayClientID(clientIDs[0]); valid {

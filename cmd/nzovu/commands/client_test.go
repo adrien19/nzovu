@@ -1,6 +1,16 @@
 package commands
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -339,4 +349,54 @@ func TestClientOptions_Validation(t *testing.T) {
 			assert.Equal(t, "localhost:9000", tt.opts.Server)
 		})
 	}
+}
+
+func TestCLITLSConfig(t *testing.T) {
+	dir := t.TempDir()
+	caPath := filepath.Join(dir, "ca.crt")
+	require.NoError(t, os.WriteFile(caPath, selfSignedCAPEM(t), 0o600))
+	invalidPath := filepath.Join(dir, "invalid.crt")
+	require.NoError(t, os.WriteFile(invalidPath, []byte("not a certificate"), 0o600))
+
+	t.Run("uses system roots without a CA file", func(t *testing.T) {
+		config, err := cliTLSConfig(&ClientOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, uint16(tls.VersionTLS12), config.MinVersion)
+		assert.Nil(t, config.RootCAs)
+	})
+
+	t.Run("trusts the configured CA file", func(t *testing.T) {
+		config, err := cliTLSConfig(&ClientOptions{CAFile: caPath})
+		require.NoError(t, err)
+		require.NotNil(t, config.RootCAs)
+		assert.Equal(t, uint16(tls.VersionTLS12), config.MinVersion)
+	})
+
+	t.Run("rejects a missing CA file", func(t *testing.T) {
+		_, err := cliTLSConfig(&ClientOptions{CAFile: filepath.Join(dir, "missing.crt")})
+		require.ErrorContains(t, err, "failed to read CA certificate")
+	})
+
+	t.Run("rejects an invalid CA file", func(t *testing.T) {
+		_, err := cliTLSConfig(&ClientOptions{CAFile: invalidPath})
+		require.ErrorContains(t, err, "failed to parse CA certificate")
+	})
+}
+
+func selfSignedCAPEM(t *testing.T) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "nzovu-test-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }

@@ -915,6 +915,7 @@ func createClient() (*client.NzovuClient, error) {
 		InitialBackoff:      client.DefaultInitialBackoff,
 		MaxBackoff:          client.DefaultMaxBackoff,
 		MaxHeartBeatWorkers: client.DefaultMaxHeartBeatWorkers,
+		Insecure:            insecure,
 	}
 
 	if verbose {

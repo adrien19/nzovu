@@ -76,9 +76,14 @@ type Config struct {
 	AuthEnabled bool
 	APIKeys     []string
 
+	AuthFailureLimitEnabled           bool
+	AuthFailureLimitRequestsPerSecond float64
+	AuthFailureLimitBurst             int
+
 	// Payload Encryption Configuration
 	EncryptionEnabled                   bool
 	EncryptionKeySourceType             string
+	VaultEndpoint                       string // VAULT_ENDPOINT, falling back to VAULT_ADDR
 	AllowLocalEncryptionKeyInProduction bool
 
 	// Rate Limiting Configuration
@@ -135,9 +140,13 @@ func DefaultConfig() *Config {
 		HTTPWriteTimeout:                    getEnvDuration("HTTP_WRITE_TIMEOUT", 30*time.Second),
 		HTTPIdleTimeout:                     getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
 		AuthEnabled:                         getEnvBool("AUTH_ENABLED", false),
+		AuthFailureLimitEnabled:             getEnvBool("AUTH_FAILURE_LIMIT_ENABLED", true),
+		AuthFailureLimitRequestsPerSecond:   getEnvFloat64("AUTH_FAILURE_LIMIT_REQUESTS_PER_SECOND", 10),
+		AuthFailureLimitBurst:               getEnvInt("AUTH_FAILURE_LIMIT_BURST", 20),
 		APIKeys:                             getEnvSlice("API_KEYS", nil),
 		EncryptionEnabled:                   getEnvBool("ENABLE_ENCRYPTION", false),
 		EncryptionKeySourceType:             getEnv("ENCRYPTION_KEY_SOURCE_TYPE", ""),
+		VaultEndpoint:                       getEnv("VAULT_ENDPOINT", getEnv("VAULT_ADDR", "")),
 		AllowLocalEncryptionKeyInProduction: getEnvBool("ALLOW_LOCAL_ENCRYPTION_KEY_IN_PRODUCTION", false),
 		RateLimitEnabled:                    getEnvBool("RATE_LIMIT_ENABLED", false),
 		RateLimitRequestsPerSecond:          getEnvFloat64("RATE_LIMIT_REQUESTS_PER_SECOND", 100),
@@ -188,9 +197,13 @@ func ProductionConfig() *Config {
 		HTTPWriteTimeout:                    getEnvDuration("HTTP_WRITE_TIMEOUT", 30*time.Second),
 		HTTPIdleTimeout:                     getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
 		AuthEnabled:                         getEnvBool("AUTH_ENABLED", true),
+		AuthFailureLimitEnabled:             getEnvBool("AUTH_FAILURE_LIMIT_ENABLED", true),
+		AuthFailureLimitRequestsPerSecond:   getEnvFloat64("AUTH_FAILURE_LIMIT_REQUESTS_PER_SECOND", 10),
+		AuthFailureLimitBurst:               getEnvInt("AUTH_FAILURE_LIMIT_BURST", 20),
 		APIKeys:                             getEnvSlice("API_KEYS", nil),
 		EncryptionEnabled:                   getEnvBool("ENABLE_ENCRYPTION", true),
 		EncryptionKeySourceType:             getEnv("ENCRYPTION_KEY_SOURCE_TYPE", ""),
+		VaultEndpoint:                       getEnv("VAULT_ENDPOINT", getEnv("VAULT_ADDR", "")),
 		AllowLocalEncryptionKeyInProduction: getEnvBool("ALLOW_LOCAL_ENCRYPTION_KEY_IN_PRODUCTION", false),
 		RateLimitEnabled:                    getEnvBool("RATE_LIMIT_ENABLED", true),
 		RateLimitRequestsPerSecond:          getEnvFloat64("RATE_LIMIT_REQUESTS_PER_SECOND", 100),
@@ -226,6 +239,14 @@ func (c *Config) Validate() error {
 	if slices.Contains(c.APIKeys, "") {
 		return fmt.Errorf("API keys cannot be empty")
 	}
+	if c.AuthEnabled && !c.IsDevelopment {
+		if short := c.ShortAPIKeyCount(); short > 0 {
+			return fmt.Errorf("%d API key(s) are shorter than %d characters; production requires longer keys", short, MinProductionAPIKeyLength)
+		}
+	}
+	if c.AuthEnabled && c.AuthFailureLimitEnabled && (c.AuthFailureLimitRequestsPerSecond <= 0 || math.IsNaN(c.AuthFailureLimitRequestsPerSecond) || math.IsInf(c.AuthFailureLimitRequestsPerSecond, 0) || c.AuthFailureLimitBurst <= 0 || c.RateLimitMaxBuckets <= 0) {
+		return fmt.Errorf("auth failure limit requests per second, burst, and rate limit max buckets must be greater than 0")
+	}
 	if c.EncryptionEnabled {
 		switch c.EncryptionKeySourceType {
 		case "LOCAL":
@@ -233,6 +254,11 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("LOCAL encryption keys require explicit production override")
 			}
 		case "VAULT":
+			if !c.IsDevelopment {
+				if err := validateProductionVaultEndpoint(c.VaultEndpoint); err != nil {
+					return err
+				}
+			}
 		default:
 			return fmt.Errorf("encryption key source type must be LOCAL or VAULT")
 		}
@@ -324,6 +350,35 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// validateProductionVaultEndpoint rejects plaintext Vault endpoints, which would
+// expose the Vault token and the payload encryption keys in transit. An empty
+// endpoint keeps the Vault client's HTTPS default.
+func validateProductionVaultEndpoint(endpoint string) error {
+	if endpoint == "" {
+		return nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" {
+		return fmt.Errorf("vault endpoint must be an https:// URL in production")
+	}
+	return nil
+}
+
+// MinProductionAPIKeyLength keeps API keys out of practical brute-force range.
+const MinProductionAPIKeyLength = 32
+
+// ShortAPIKeyCount returns how many configured API keys are shorter than
+// MinProductionAPIKeyLength.
+func (c *Config) ShortAPIKeyCount() int {
+	short := 0
+	for _, key := range c.APIKeys {
+		if len(key) < MinProductionAPIKeyLength {
+			short++
+		}
+	}
+	return short
 }
 
 func validateProductionPostgresDSN(dsn string) error {

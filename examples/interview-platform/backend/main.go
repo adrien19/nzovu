@@ -26,6 +26,7 @@ import (
 var (
 	port       = flag.String("port", "3001", "HTTP server port")
 	serverAddr = flag.String("server", "localhost:50051", "Nzovu gRPC address")
+	insecure   = flag.Bool("insecure", true, "Connect to Nzovu without TLS (local development only)")
 	dbPath     = flag.String("db", "api_interview_platform.db", "SQLite database path")
 )
 
@@ -69,6 +70,7 @@ func main() {
 		MaxRetries:     10,
 		InitialBackoff: 1 * time.Second,
 		MaxBackoff:     10 * time.Second,
+		Insecure:       *insecure,
 	})
 	if err != nil {
 		log.Fatalf("Failed to connect to Nzovu: %v", err)

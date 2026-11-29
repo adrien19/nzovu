@@ -46,6 +46,9 @@ func AddServerFlags(cmd *cobra.Command, config *Config) {
 	cmd.Flags().BoolVar(&config.EncryptionEnabled, "enable-encryption", config.EncryptionEnabled, "Encrypt message and schedule payloads at rest")
 	cmd.Flags().StringVar(&config.EncryptionKeySourceType, "encryption-key-source", config.EncryptionKeySourceType, "Encryption key source (LOCAL or VAULT)")
 	cmd.Flags().BoolVar(&config.AllowLocalEncryptionKeyInProduction, "allow-local-encryption-key-in-production", config.AllowLocalEncryptionKeyInProduction, "Allow environment-based encryption keys in production")
+	cmd.Flags().BoolVar(&config.AuthFailureLimitEnabled, "auth-failure-limit-enabled", config.AuthFailureLimitEnabled, "Throttle failed authentication attempts per client address")
+	cmd.Flags().Float64Var(&config.AuthFailureLimitRequestsPerSecond, "auth-failure-limit-requests-per-second", config.AuthFailureLimitRequestsPerSecond, "Sustained failed authentication attempts per second per client address")
+	cmd.Flags().IntVar(&config.AuthFailureLimitBurst, "auth-failure-limit-burst", config.AuthFailureLimitBurst, "Maximum burst of failed authentication attempts per client address")
 	cmd.Flags().BoolVar(&config.RateLimitEnabled, "rate-limit-enabled", config.RateLimitEnabled, "Enable per-principal gRPC rate limiting")
 	cmd.Flags().Float64Var(&config.RateLimitRequestsPerSecond, "rate-limit-requests-per-second", config.RateLimitRequestsPerSecond, "Sustained gRPC requests per second per principal")
 	cmd.Flags().IntVar(&config.RateLimitBurst, "rate-limit-burst", config.RateLimitBurst, "Maximum gRPC request burst per principal")
@@ -218,6 +221,27 @@ func ParseConfigFromFlags(cmd *cobra.Command, baseConfig *Config) (*Config, erro
 			return nil, fmt.Errorf("read --allow-local-encryption-key-in-production: %w", err)
 		}
 		config.AllowLocalEncryptionKeyInProduction = value
+	}
+	if cmd.Flags().Changed("auth-failure-limit-enabled") {
+		value, err := cmd.Flags().GetBool("auth-failure-limit-enabled")
+		if err != nil {
+			return nil, fmt.Errorf("read --auth-failure-limit-enabled: %w", err)
+		}
+		config.AuthFailureLimitEnabled = value
+	}
+	if cmd.Flags().Changed("auth-failure-limit-requests-per-second") {
+		value, err := cmd.Flags().GetFloat64("auth-failure-limit-requests-per-second")
+		if err != nil {
+			return nil, fmt.Errorf("read --auth-failure-limit-requests-per-second: %w", err)
+		}
+		config.AuthFailureLimitRequestsPerSecond = value
+	}
+	if cmd.Flags().Changed("auth-failure-limit-burst") {
+		value, err := cmd.Flags().GetInt("auth-failure-limit-burst")
+		if err != nil {
+			return nil, fmt.Errorf("read --auth-failure-limit-burst: %w", err)
+		}
+		config.AuthFailureLimitBurst = value
 	}
 	if cmd.Flags().Changed("rate-limit-enabled") {
 		value, err := cmd.Flags().GetBool("rate-limit-enabled")

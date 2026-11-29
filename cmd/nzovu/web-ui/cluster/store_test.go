@@ -281,3 +281,21 @@ func writeTestCertificate(t *testing.T) (string, string, []byte) {
 	}
 	return certFile, keyFile, certPEM
 }
+
+func TestClientOptionsSelectsTransportExplicitly(t *testing.T) {
+	plaintext, err := clientOptions(Cluster{BrokerAddress: "localhost:9000", TransportMode: TransportPlaintext})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plaintext.Insecure || plaintext.TLSCredentials != nil {
+		t.Fatalf("plaintext cluster: Insecure = %v, TLSCredentials set = %v", plaintext.Insecure, plaintext.TLSCredentials != nil)
+	}
+
+	secure, err := clientOptions(Cluster{BrokerAddress: "queue.example.com:9000", TransportMode: TransportTLS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secure.Insecure || secure.TLSCredentials == nil {
+		t.Fatalf("TLS cluster: Insecure = %v, TLSCredentials set = %v", secure.Insecure, secure.TLSCredentials != nil)
+	}
+}

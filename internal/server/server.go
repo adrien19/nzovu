@@ -64,6 +64,12 @@ func (s *Server) Start(ctx context.Context) error {
 		"commit", s.config.GitCommit,
 		"build_date", s.config.BuildDate,
 		"storage_type", s.config.StorageType)
+	if s.config.AuthEnabled {
+		if short := s.config.ShortAPIKeyCount(); short > 0 {
+			s.logger.WarnWithFields("SECURITY: API keys are shorter than the production minimum; production mode will reject them",
+				"short_keys", short, "minimum_length", MinProductionAPIKeyLength)
+		}
+	}
 
 	// Initialize encryption key manager
 	encryptionKeyManager, err := s.initializeEncryptionKeyManager()
@@ -269,7 +275,7 @@ func (s *Server) startGRPCServer() error {
 	interceptors := []grpc.UnaryServerInterceptor{
 		gateway.RecoveryInterceptor(s.logger),
 		gateway.LoggingInterceptor(s.logger),
-		gateway.AuthInterceptor(s.logger, s.config.AuthEnabled, s.config.APIKeys),
+		gateway.AuthInterceptor(s.logger, s.config.AuthEnabled, s.config.APIKeys, authFailureLimit(s.config)),
 	}
 	if s.config.RateLimitEnabled {
 		interceptors = append(interceptors, gateway.RateLimitingInterceptor(
@@ -321,6 +327,17 @@ func (s *Server) startGRPCServer() error {
 	}
 
 	return nil
+}
+
+func authFailureLimit(config *Config) gateway.AuthFailureLimit {
+	if !config.AuthFailureLimitEnabled {
+		return gateway.AuthFailureLimit{}
+	}
+	return gateway.AuthFailureLimit{
+		RequestsPerSecond: config.AuthFailureLimitRequestsPerSecond,
+		Burst:             config.AuthFailureLimitBurst,
+		MaxBuckets:        config.RateLimitMaxBuckets,
+	}
 }
 
 // startHTTPGateway starts the HTTP gateway server
