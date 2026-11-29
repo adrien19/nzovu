@@ -71,6 +71,20 @@ The [shell installer](https://github.com/adrien19/nzovu/blob/main/install/instal
 
 Release binaries and the published production container support PostgreSQL. For SQLite, use the source build above or build `images/Dockerfile.sqlite`. The binary matrix covers Linux amd64/arm64/arm, macOS amd64/arm64 and Windows amd64.
 
+#### Verifying release provenance
+
+Checksums detect corrupted downloads but are published alongside the assets they describe. To confirm that an archive or container image was built from this repository by the release workflow, verify its signed [build provenance attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify nzovu-v0.0.1-linux-amd64.tar.gz --repo adrien19/nzovu --signer-workflow adrien19/nzovu/.github/workflows/release.yml
+```
+
+```bash
+gh attestation verify oci://ghcr.io/adrien19/nzovu:0.0.1 --repo adrien19/nzovu --signer-workflow adrien19/nzovu/.github/workflows/release.yml
+```
+
+Release containers run as the unprivileged UID/GID `65532`; see [runtime user](./images/README.md#runtime-user) for volume and secret permissions.
+
 #### Docker Compose
 
 From the checkout root, start the SQLite broker (no UI credentials required):
@@ -184,6 +198,7 @@ Documentation currently lives alongside the relevant components:
 - See the [API validation and error contract](./API_VALIDATION.md) for queue/message configuration rules and gRPC-to-HTTP error mappings.
 - See the [deployment guide](./deploy/README.md), [monitoring guide](./monitoring/README.md), [test guide](./tests/README.md), and [examples](./examples/README.md).
 - See the [Go client guide](./client/README.md) for `NewNzovuClient` and client lifecycle.
+- See the [security policy](./SECURITY.md) to report a vulnerability privately.
 - The protobuf service contract is defined in [`proto/queueservice/v1/service.proto`](./proto/queueservice/v1/service.proto).
 
 ## 🤔 Why not just use Kafka or RabbitMQ?

@@ -34,6 +34,8 @@ mkdir -p "$WORKSPACE_FOLDER/certs"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
   -keyout "$WORKSPACE_FOLDER/certs/server.key" -out "$WORKSPACE_FOLDER/certs/server.crt" \
   -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+# Containers run as UID 65532 and must be able to read this local-only key.
+chmod 0644 "$WORKSPACE_FOLDER/certs/server.key"
 ```
 
 Trust this local certificate in your browser. For a broker-only start, use `docker compose -f deploy/docker-compose.sqlite.yaml up -d --build nzovusvc`; UI credentials and certificates are unnecessary when the UI is not started.

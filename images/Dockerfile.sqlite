@@ -51,11 +51,16 @@ LABEL org.opencontainers.image.title="Nzovu" \
 # Install runtime dependencies and timezone data for calendar schedules
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
-# Set working directory
-WORKDIR /
+# A fixed numeric UID/GID lets orchestrators verify runAsNonRoot and lets
+# operators grant volume and secret access without relying on user names.
+RUN addgroup -S -g 65532 nzovu && \
+    adduser -S -D -H -u 65532 -G nzovu -s /sbin/nologin nzovu
 
-# Create necessary directories
-RUN mkdir -p /config /secrets /data
+# Create necessary directories; only the SQLite data directory is writable.
+RUN mkdir -p /config /secrets /data && chown nzovu:nzovu /data
+
+# Relative SQLite paths, including the nzovu.db default, resolve to the data directory.
+WORKDIR /data
 
 # Copy binary from builder
 COPY --from=builder /build/nzovu /nzovu
@@ -66,6 +71,8 @@ RUN chmod +x /entrypoint.sh
 
 # Expose gRPC and HTTP ports
 EXPOSE 9000 8080
+
+USER 65532:65532
 
 # Use entrypoint script
 ENTRYPOINT ["/entrypoint.sh"]

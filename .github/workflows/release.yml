@@ -14,10 +14,10 @@ concurrency:
   group: nzovu-release
   cancel-in-progress: false
 
+# Jobs receive read-only access unless they publish, so build, test and scan
+# tooling never holds credentials that can alter releases or packages.
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 env:
   GO_VERSION: "1.26.11"
@@ -36,7 +36,7 @@ jobs:
       build_date: ${{ steps.release.outputs.build_date }}
       commit: ${{ steps.release.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           published="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.tag_name == env.TAG and .draft == false) | .tag_name')"
           [[ -z "${published}" ]] || { echo "::error::Release ${TAG} is already published."; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-notes
           path: CHANGELOG.md
@@ -73,11 +73,13 @@ jobs:
         container-vulnerability-scan,
         generate-sbom,
       ]
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-notes
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag }}
           name: Release ${{ needs.prepare-release.outputs.tag }}
@@ -90,9 +92,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make check-linter
       - run: make ci-lint
@@ -105,9 +107,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test
 
@@ -116,9 +118,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test-sqlite
 
@@ -127,9 +129,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make test-race
 
@@ -138,9 +140,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test-integration
 
@@ -149,9 +151,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test-integration-sqlite
 
@@ -160,9 +162,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test-e2e
 
@@ -171,9 +173,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make ci-test-migrations
 
@@ -182,9 +184,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [prepare-release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: true }
       - run: make vulncheck
 
@@ -228,12 +230,17 @@ jobs:
           - { goos: darwin, goarch: amd64 }
           - { goos: darwin, goarch: arm64 }
           - { goos: windows, goarch: amd64 }
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: "${{ env.GO_VERSION }}", cache: false }
       - name: Build and inspect artifact
+        id: build
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
           TAG: ${{ needs.prepare-release.outputs.tag }}
@@ -255,10 +262,16 @@ jobs:
             ARCHIVE_NAME="${BINARY_NAME%.exe}.zip"
             (cd dist && zip "${ARCHIVE_NAME}" "${BINARY_NAME}" "${BINARY_NAME}.release" && sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256")
           else
-            tar -C dist -czf "dist/${BINARY_NAME}.tar.gz" "${BINARY_NAME}" "${BINARY_NAME}.release"
-            (cd dist && sha256sum "${BINARY_NAME}.tar.gz" > "${BINARY_NAME}.tar.gz.sha256")
+            ARCHIVE_NAME="${BINARY_NAME}.tar.gz"
+            tar -C dist -czf "dist/${ARCHIVE_NAME}" "${BINARY_NAME}" "${BINARY_NAME}.release"
+            (cd dist && sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256")
           fi
-      - uses: actions/upload-artifact@v4
+          printf 'subjects<<EOF\ndist/%s\ndist/%s\nEOF\n' "${ARCHIVE_NAME}" "${BINARY_NAME}" >> "${GITHUB_OUTPUT}"
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.build.outputs.subjects }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
@@ -272,14 +285,19 @@ jobs:
     name: Build Staging Container
     runs-on: ubuntu-latest
     needs: [prepare-release, release-gates]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     outputs:
       staging_image: ${{ steps.immutable.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           {
             registry: "${{ env.DOCKER_REGISTRY }}",
@@ -288,7 +306,7 @@ jobs:
           }
       - id: image
         run: echo "name=${DOCKER_REGISTRY}/${IMAGE_NAME}:release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: .
@@ -315,15 +333,27 @@ jobs:
         run: |
           [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
           echo "name=${IMAGE}@${DIGEST}" >> "${GITHUB_OUTPUT}"
+      # Promotion retags this digest, so the attestation also covers the published tags.
+      - name: Attest container build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          # Storage records are only supported for organization-owned repositories.
+          create-storage-record: false
 
   verify-release-binaries:
     name: Verify Binaries & Unix Installer
     runs-on: ubuntu-latest
     needs: [prepare-release, build-release-binaries]
+    permissions:
+      contents: read
+      attestations: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { pattern: "release-*", path: artifacts, merge-multiple: true }
       - name: Verify every archive
         env:
@@ -341,6 +371,17 @@ jobs:
           temp_dir="$(mktemp -d)"; tar -xzf "artifacts/nzovu-${TAG}-linux-amd64.tar.gz" -C "${temp_dir}"
           output="$("${temp_dir}/nzovu-${TAG}-linux-amd64" --version)"
           grep -Fq "Nzovu v${VERSION}" <<<"${output}"; grep -Fq "Git Commit: ${COMMIT}" <<<"${output}"; grep -Fq "Built:      ${BUILD_DATE}" <<<"${output}"
+      - name: Verify build provenance of every archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(artifacts/*.tar.gz artifacts/*.zip)
+          [[ "${#archives[@]}" -eq 6 ]] || { echo "::error::Expected 6 release archives, found ${#archives[@]}."; exit 1; }
+          for archive in "${archives[@]}"; do
+            gh attestation verify "${archive}" --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+          done
       - name: Exercise Unix installer against built release
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
@@ -360,9 +401,12 @@ jobs:
       fail-fast: false
       matrix:
         platform: [linux/amd64, linux/arm64, linux/arm/v7]
+    permissions:
+      packages: read
+      attestations: read
     steps:
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           {
             registry: "${{ env.DOCKER_REGISTRY }}",
@@ -380,6 +424,19 @@ jobs:
           set -euo pipefail
           docker pull --platform "${PLATFORM}" "${IMAGE}"; output="$(docker run --rm --platform "${PLATFORM}" "${IMAGE}" --version)"
           grep -Fq "Nzovu v${VERSION}" <<<"${output}"; grep -Fq "Git Commit: ${COMMIT}" <<<"${output}"; grep -Fq "Built:      ${BUILD_DATE}" <<<"${output}"
+      - name: Assert container runs as non-root
+        env:
+          IMAGE: ${{ needs.build-staging-image.outputs.staging_image }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          identity="$(docker run --rm --platform "${PLATFORM}" --entrypoint /bin/sh "${IMAGE}" -c 'echo "$(id -u):$(id -g)"')"
+          [[ "${identity}" == "65532:65532" ]] || { echo "::error::Container runs as ${identity}, expected 65532:65532."; exit 1; }
+      - name: Verify container build provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.build-staging-image.outputs.staging_image }}
+        run: gh attestation verify "oci://${IMAGE}" --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
 
   container-vulnerability-scan:
     name: Container Vulnerability Scan
@@ -389,15 +446,17 @@ jobs:
       fail-fast: false
       matrix:
         platform: [linux/amd64, linux/arm64, linux/arm/v7]
+    permissions:
+      packages: read
     steps:
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           {
             registry: "${{ env.DOCKER_REGISTRY }}",
             username: "${{ github.actor }}",
             password: "${{ secrets.GITHUB_TOKEN }}",
           }
-      - uses: aquasecurity/trivy-action@master
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
@@ -413,22 +472,24 @@ jobs:
     name: Generate SBOM
     runs-on: ubuntu-latest
     needs: [prepare-release, build-staging-image]
+    permissions:
+      packages: read
     steps:
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           {
             registry: "${{ env.DOCKER_REGISTRY }}",
             username: "${{ github.actor }}",
             password: "${{ secrets.GITHUB_TOKEN }}",
           }
-      - uses: anchore/sbom-action@v0
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ needs.build-staging-image.outputs.staging_image }}
           format: spdx-json
           output-file: sbom-${{ needs.prepare-release.outputs.tag }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           {
             name: release-sbom,
@@ -441,9 +502,9 @@ jobs:
     runs-on: windows-latest
     needs: [prepare-release, build-release-binaries]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: release-windows-amd64, path: artifacts }
       - name: Serve artifact and run installer
         shell: pwsh
@@ -480,12 +541,15 @@ jobs:
         container-vulnerability-scan,
         generate-sbom,
       ]
+    permissions:
+      contents: write
+      packages: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           { pattern: "release-*", path: release-assets, merge-multiple: true }
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           {
             registry: "${{ env.DOCKER_REGISTRY }}",

@@ -54,6 +54,11 @@ LABEL org.opencontainers.image.title="Nzovu" \
 # Install CA certificates for HTTPS/TLS and timezone data for calendar schedules
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
 
+# A fixed numeric UID/GID lets orchestrators verify runAsNonRoot and lets
+# operators grant volume and secret access without relying on user names.
+RUN addgroup -S -g 65532 nzovu && \
+    adduser -S -D -H -u 65532 -G nzovu -s /sbin/nologin nzovu
+
 # Set working directory
 WORKDIR /
 
@@ -69,6 +74,8 @@ RUN chmod +x /entrypoint.sh
 
 # just an indication that this port will be exposed by this container
 EXPOSE 9000 8080
+
+USER 65532:65532
 
 # command to run at the immediate start of the container
 ENTRYPOINT ["/entrypoint.sh"]
