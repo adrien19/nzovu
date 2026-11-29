@@ -17,6 +17,8 @@ import (
 	"github.com/adrien19/nzovu/pkg/log"
 )
 
+const testAPIKey = "nzovu-config-test-api-key-0123456789"
+
 func TestAuthenticationDefaults(t *testing.T) {
 	t.Setenv("AUTH_ENABLED", "")
 	t.Setenv("API_KEYS", "")
@@ -52,7 +54,7 @@ func TestValidateAuthentication(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no API keys configured")
 
-	config.APIKeys = []string{"secret"}
+	config.APIKeys = []string{testAPIKey}
 	assert.NoError(t, config.Validate())
 
 	config.APIKeys = []string{""}
@@ -76,7 +78,7 @@ func TestTLSDefaultsAndProductionValidation(t *testing.T) {
 	productionConfig.EncryptionKeySourceType = "VAULT"
 
 	productionConfig.AuthEnabled = true
-	productionConfig.APIKeys = []string{"secret"}
+	productionConfig.APIKeys = []string{testAPIKey}
 	productionConfig.EnableTLS = false
 	err := productionConfig.Validate()
 	require.Error(t, err)
@@ -111,7 +113,7 @@ func TestValidateProductionPostgresSecurity(t *testing.T) {
 	config.MetricsBearerToken = "metrics-secret"
 	config.EncryptionKeySourceType = "VAULT"
 	config.AuthEnabled = true
-	config.APIKeys = []string{"secret"}
+	config.APIKeys = []string{testAPIKey}
 	config.EnableTLS = true
 	config.CertFile = "server.crt"
 	config.KeyFile = "server.key"
@@ -149,7 +151,7 @@ func TestValidateProductionPostgresDSN(t *testing.T) {
 	config.MetricsBearerToken = "metrics-secret"
 	config.EncryptionKeySourceType = "VAULT"
 	config.AuthEnabled = true
-	config.APIKeys = []string{"secret"}
+	config.APIKeys = []string{testAPIKey}
 	config.EnableTLS = true
 	config.CertFile = "server.crt"
 	config.KeyFile = "server.key"
@@ -331,7 +333,7 @@ func TestParseConfigFromFlagsPreservesProductionDefaults(t *testing.T) {
 	base.CertFile = "server.crt"
 	base.KeyFile = "server.key"
 	base.AuthEnabled = true
-	base.APIKeys = []string{"secret"}
+	base.APIKeys = []string{testAPIKey}
 	base.EncryptionKeySourceType = "VAULT"
 	base.MetricsBearerToken = "metrics-secret"
 
@@ -428,7 +430,7 @@ func TestPayloadEncryptionProductionPolicy(t *testing.T) {
 	assert.True(t, config.EncryptionEnabled)
 	config.StorageType = "sqlite"
 	config.AuthEnabled = true
-	config.APIKeys = []string{"secret"}
+	config.APIKeys = []string{testAPIKey}
 	config.CertFile = "server.crt"
 	config.KeyFile = "server.key"
 
@@ -453,6 +455,87 @@ func TestPayloadEncryptionProductionPolicy(t *testing.T) {
 	config.AllowLocalEncryptionKeyInProduction = false
 	config.EncryptionKeySourceType = "VAULT"
 	assert.NoError(t, config.Validate())
+}
+
+func TestProductionAPIKeyLength(t *testing.T) {
+	config := ProductionConfig()
+	config.StorageType = "sqlite"
+	config.CertFile = "server.crt"
+	config.KeyFile = "server.key"
+	config.EncryptionKeySourceType = "VAULT"
+	config.MetricsBearerToken = "metrics-secret"
+	config.AuthEnabled = true
+
+	shortKey := strings.Repeat("k", MinProductionAPIKeyLength-1)
+	config.APIKeys = []string{testAPIKey, shortKey}
+	require.ErrorContains(t, config.Validate(), "1 API key(s) are shorter than 32 characters")
+	assert.Equal(t, 1, config.ShortAPIKeyCount())
+
+	config.APIKeys = []string{testAPIKey, strings.Repeat("k", MinProductionAPIKeyLength)}
+	require.NoError(t, config.Validate())
+
+	development := DefaultConfig()
+	development.AuthEnabled = true
+	development.APIKeys = []string{"secret"}
+	require.NoError(t, development.Validate(), "development mode only warns about short keys")
+}
+
+func TestAuthFailureLimitDefaultsAndValidation(t *testing.T) {
+	t.Setenv("AUTH_FAILURE_LIMIT_ENABLED", "")
+	t.Setenv("AUTH_FAILURE_LIMIT_REQUESTS_PER_SECOND", "")
+	t.Setenv("AUTH_FAILURE_LIMIT_BURST", "")
+
+	for _, config := range []*Config{DefaultConfig(), ProductionConfig()} {
+		assert.True(t, config.AuthFailureLimitEnabled)
+		assert.Equal(t, float64(10), config.AuthFailureLimitRequestsPerSecond)
+		assert.Equal(t, 20, config.AuthFailureLimitBurst)
+	}
+
+	config := DefaultConfig()
+	config.AuthEnabled = true
+	config.APIKeys = []string{testAPIKey}
+	require.NoError(t, config.Validate())
+
+	for _, mutate := range []func(*Config){
+		func(c *Config) { c.AuthFailureLimitRequestsPerSecond = 0 },
+		func(c *Config) { c.AuthFailureLimitRequestsPerSecond = math.Inf(1) },
+		func(c *Config) { c.AuthFailureLimitBurst = 0 },
+		func(c *Config) { c.RateLimitMaxBuckets = 0 },
+	} {
+		invalid := *config
+		mutate(&invalid)
+		require.ErrorContains(t, invalid.Validate(), "auth failure limit")
+	}
+
+	disabled := *config
+	disabled.AuthFailureLimitEnabled = false
+	disabled.AuthFailureLimitRequestsPerSecond = 0
+	require.NoError(t, disabled.Validate())
+	assert.Equal(t, float64(0), authFailureLimit(&disabled).RequestsPerSecond)
+
+	limit := authFailureLimit(config)
+	assert.Equal(t, float64(10), limit.RequestsPerSecond)
+	assert.Equal(t, 20, limit.Burst)
+	assert.Equal(t, config.RateLimitMaxBuckets, limit.MaxBuckets)
+}
+
+func TestAuthFailureLimitFromFlags(t *testing.T) {
+	cmd := &cobra.Command{Use: "test"}
+	AddServerFlags(cmd, DefaultConfig())
+	require.NoError(t, cmd.ParseFlags([]string{
+		"--auth-failure-limit-requests-per-second=2.5",
+		"--auth-failure-limit-burst=5",
+	}))
+	config, err := ParseConfigFromFlags(cmd, DefaultConfig())
+	require.NoError(t, err)
+	assert.True(t, config.AuthFailureLimitEnabled)
+	assert.Equal(t, 2.5, config.AuthFailureLimitRequestsPerSecond)
+	assert.Equal(t, 5, config.AuthFailureLimitBurst)
+
+	require.NoError(t, cmd.Flags().Set("auth-failure-limit-enabled", "false"))
+	config, err = ParseConfigFromFlags(cmd, DefaultConfig())
+	require.NoError(t, err)
+	assert.False(t, config.AuthFailureLimitEnabled)
 }
 
 func TestRateLimitDefaultsAndValidation(t *testing.T) {
@@ -501,7 +584,7 @@ func TestMetricsDefaultsAndProductionValidation(t *testing.T) {
 
 	productionConfig.StorageType = "sqlite"
 	productionConfig.AuthEnabled = true
-	productionConfig.APIKeys = []string{"secret"}
+	productionConfig.APIKeys = []string{testAPIKey}
 	productionConfig.EncryptionKeySourceType = "VAULT"
 	productionConfig.CertFile = "server.crt"
 	productionConfig.KeyFile = "server.key"
@@ -569,7 +652,7 @@ func TestProductionRejectsInsecureGateway(t *testing.T) {
 	config.MetricsBearerToken = "metrics-secret"
 	config.StorageType = "sqlite"
 	config.AuthEnabled = true
-	config.APIKeys = []string{"secret"}
+	config.APIKeys = []string{testAPIKey}
 	config.EncryptionKeySourceType = "VAULT"
 	config.CertFile = "server.crt"
 	config.KeyFile = "server.key"

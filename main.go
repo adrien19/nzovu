@@ -92,7 +92,7 @@ Examples:
   nzovu server --dev --storage-type sqlite --sqlite-db-path ./nzovu.db
 
   # Production server with PostgreSQL
-  API_KEYS=secret METRICS_BEARER_TOKEN=metrics-secret CERT_FILE=server.crt KEY_FILE=server.key POSTGRES_PASSWORD=secret ENCRYPTION_KEY_SOURCE_TYPE=VAULT nzovu server --production --storage-type postgres --postgres-sslmode verify-full --postgres-root-cert root.crt
+  API_KEYS="$(openssl rand -hex 32)" METRICS_BEARER_TOKEN=metrics-secret CERT_FILE=server.crt KEY_FILE=server.key POSTGRES_PASSWORD=secret ENCRYPTION_KEY_SOURCE_TYPE=VAULT nzovu server --production --storage-type postgres --postgres-sslmode verify-full --postgres-root-cert root.crt
 
   # Server with TLS enabled
   nzovu server --enable-tls --cert-file server.crt --key-file server.key`,

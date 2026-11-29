@@ -32,6 +32,10 @@ Rename TLS, API-key, UI authentication/origin/proxy/certificate and message-limi
 settings before starting this version. Unprefixed `POSTGRES_*`, `SQLITE_DB_PATH`,
 `AUTH_ENABLED`, `API_KEYS` and encryption settings keep their names.
 
+Production mode rejects API keys shorter than 32 characters. Rotate shorter
+keys before upgrading, for example to values from `openssl rand -hex 32`;
+development mode logs a warning instead.
+
 An explicitly empty or invalid TLS/auth/proxy boolean rejects startup. Missing
 or empty UI credentials reject startup when authentication is enabled. An empty
 public origin rejects UI mutations. CLI flags override valid environment values;

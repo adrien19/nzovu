@@ -96,11 +96,69 @@ func TestAuthInterceptor(t *testing.T) {
 				return "ok", nil
 			}
 
-			_, err := AuthInterceptor(logger, tt.enabled, []string{"secret"})(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}, handler)
+			_, err := AuthInterceptor(logger, tt.enabled, []string{"secret"}, AuthFailureLimit{})(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}, handler)
 			assert.Equal(t, tt.wantCode, status.Code(err))
 			assert.Equal(t, tt.wantCode == codes.OK, called)
 		})
 	}
+}
+
+func TestAuthInterceptorThrottlesFailedAttempts(t *testing.T) {
+	logger := log.NewLogger(log.WithLevel(logrus.PanicLevel))
+	auth := AuthInterceptor(logger, true, []string{"secret"}, AuthFailureLimit{RequestsPerSecond: 0.001, Burst: 2, MaxBuckets: 100})
+	info := &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}
+	handlerCalls := 0
+	handler := func(context.Context, interface{}) (interface{}, error) {
+		handlerCalls++
+		return "ok", nil
+	}
+	invoke := func(address, apiKey string) error {
+		ctx := peer.NewContext(context.Background(), &peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP(address), Port: 5000}})
+		ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("api-key", apiKey))
+		_, err := auth(ctx, nil, info, handler)
+		return err
+	}
+
+	require.NoError(t, invoke("192.0.2.1", "secret"), "successful attempts must not consume the failure budget")
+	assert.Equal(t, codes.Unauthenticated, status.Code(invoke("192.0.2.1", "wrong-1")))
+	assert.Equal(t, codes.Unauthenticated, status.Code(invoke("192.0.2.1", "wrong-2")))
+	assert.Equal(t, codes.ResourceExhausted, status.Code(invoke("192.0.2.1", "wrong-3")))
+	assert.Equal(t, codes.ResourceExhausted, status.Code(invoke("192.0.2.1", "secret")), "a throttled client must not be able to confirm a valid key")
+	require.NoError(t, invoke("192.0.2.2", "secret"), "other clients are unaffected")
+	assert.Equal(t, 2, handlerCalls)
+}
+
+func TestAuthInterceptorThrottlesMissingCredentials(t *testing.T) {
+	logger := log.NewLogger(log.WithLevel(logrus.PanicLevel))
+	auth := AuthInterceptor(logger, true, []string{"secret"}, AuthFailureLimit{RequestsPerSecond: 0.001, Burst: 1, MaxBuckets: 100})
+	info := &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}
+	handler := func(context.Context, interface{}) (interface{}, error) { return "ok", nil }
+	ctx := peer.NewContext(context.Background(), &peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 5000}})
+
+	_, err := auth(ctx, nil, info, handler)
+	assert.Equal(t, codes.Unauthenticated, status.Code(err))
+	_, err = auth(ctx, nil, info, handler)
+	assert.Equal(t, codes.ResourceExhausted, status.Code(err))
+}
+
+func TestAuthInterceptorThrottlesGatewayClientsSeparately(t *testing.T) {
+	logger := log.NewLogger(log.WithLevel(logrus.PanicLevel))
+	auth := AuthInterceptor(logger, true, []string{"secret"}, AuthFailureLimit{RequestsPerSecond: 0.001, Burst: 1, MaxBuckets: 100})
+	info := &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}
+	handler := func(context.Context, interface{}) (interface{}, error) { return "ok", nil }
+	gatewayPeer := &peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 9000}}
+	invoke := func(remoteAddr, apiKey string) error {
+		ctx := peer.NewContext(context.Background(), gatewayPeer)
+		md := gatewayRequestMetadata(ctx, &http.Request{RemoteAddr: remoteAddr})
+		md.Set("api-key", apiKey)
+		ctx = metadata.NewIncomingContext(ctx, md)
+		_, err := auth(ctx, nil, info, handler)
+		return err
+	}
+
+	assert.Equal(t, codes.Unauthenticated, status.Code(invoke("192.0.2.1:5000", "wrong")))
+	assert.Equal(t, codes.ResourceExhausted, status.Code(invoke("192.0.2.1:5001", "wrong")))
+	require.NoError(t, invoke("192.0.2.2:5000", "secret"), "gateway clients from other addresses are unaffected")
 }
 
 func TestIncomingHeaderMatcher(t *testing.T) {
@@ -136,7 +194,7 @@ func TestRateLimitingInterceptor(t *testing.T) {
 func TestRateLimitingSeparatesAuthenticatedPrincipals(t *testing.T) {
 	logger := log.NewLogger(log.WithLevel(logrus.PanicLevel))
 	rateLimiter := RateLimitingInterceptor(logger, 1, 1, 100)
-	auth := AuthInterceptor(logger, true, []string{"key-one", "key-two"})
+	auth := AuthInterceptor(logger, true, []string{"key-one", "key-two"}, AuthFailureLimit{})
 	info := &grpc.UnaryServerInfo{FullMethod: "/test.Service/Method"}
 	handler := func(context.Context, interface{}) (interface{}, error) { return "ok", nil }
 

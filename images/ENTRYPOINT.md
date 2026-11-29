@@ -91,6 +91,9 @@ The `entrypoint.sh` script provides a flexible way to start the Nzovu server wit
 | `ENCRYPTION_PREVIOUS_KEYS` | JSON array of historical `LOCAL` keys retained for reads | `[]` |
 | `KEY_REFRESH_DURATION_IN_MINUTES` | Provider key-set refresh interval | `60` |
 | `ALLOW_LOCAL_ENCRYPTION_KEY_IN_PRODUCTION` | Explicitly allow an environment-based local key in production | `false` |
+| `AUTH_FAILURE_LIMIT_ENABLED` | Throttle failed authentication attempts per client address | `true` |
+| `AUTH_FAILURE_LIMIT_REQUESTS_PER_SECOND` | Sustained failed authentication attempts per second per client address | `10` |
+| `AUTH_FAILURE_LIMIT_BURST` | Maximum burst of failed authentication attempts per client address | `20` |
 | `RATE_LIMIT_ENABLED` | Enable per-principal request limiting | `false` in development; `true` in production |
 | `RATE_LIMIT_REQUESTS_PER_SECOND` | Sustained requests per second per principal | `100` |
 | `RATE_LIMIT_BURST` | Maximum request burst per principal | `200` |
@@ -144,7 +147,7 @@ docker run -d \
   -e POSTGRES_DB=nzovu \
   -e POSTGRES_SSLMODE=verify-full \
   -e POSTGRES_ROOT_CERT=/secrets/postgres-root.crt \
-  -e API_KEYS=replace-with-a-secret \
+  -e API_KEYS="$(openssl rand -hex 32)" \
   -e METRICS_BEARER_TOKEN=replace-with-a-separate-metrics-secret \
   -e NZOVU_TLS_ENABLED=true \
   -e CERT_FILE=/secrets/tls/server.crt \
@@ -173,7 +176,7 @@ docker run -d \
   -e POSTGRES_PASSWORD=secret \
   -e POSTGRES_SSLMODE=verify-full \
   -e POSTGRES_ROOT_CERT=/secrets/postgres-root.crt \
-  -e API_KEYS=replace-with-a-secret \
+  -e API_KEYS="$(openssl rand -hex 32)" \
   -e METRICS_BEARER_TOKEN=replace-with-a-separate-metrics-secret \
   -e NZOVU_TLS_ENABLED=true \
   -e CERT_FILE=/secrets/tls/server.crt \
