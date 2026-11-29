@@ -157,6 +157,8 @@ Nzovu includes a built-in web interface for monitoring and managing your queues,
 
 The UI binds to `127.0.0.1` by default. A non-loopback bind such as `--host 0.0.0.0` requires Basic authentication plus `NZOVU_UI_TLS_CERT_FILE` and `NZOVU_UI_TLS_KEY_FILE`; the UI then serves HTTPS with TLS 1.2 or newer. Enable Basic authentication with `NZOVU_UI_AUTH_ENABLED=true`, `NZOVU_UI_AUTH_USERNAME`, and `NZOVU_UI_AUTH_PASSWORD`. `--skip-ssl` affects only the UI-to-gRPC connection.
 
+To block DNS-rebinding attacks, the UI answers only requests addressed to the host and port of `NZOVU_UI_PUBLIC_ORIGIN` and, for a loopback bind, to `localhost`, `127.0.0.1` or `[::1]` at the bound port. Other `Host` headers receive `421 Misdirected Request`; `/health` is exempt. Behind a reverse proxy, set `NZOVU_UI_TRUST_PROXY_HEADERS=true` so the forwarded host is checked instead.
+
 #### UI Features
 
 - **📊 Live Dashboard**: Monitor queue state, message counts, and service availability through polling and SSE views

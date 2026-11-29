@@ -36,6 +36,7 @@ type UIServer struct {
 	trustProxyHeaders bool
 	auth              uiAuthConfig
 	tls               uiTLSConfig
+	allowedHosts      map[requestHost]struct{}
 }
 
 type uiAuthConfig struct {
@@ -166,6 +167,7 @@ func (s *UIServer) Start(addr string) error {
 		return err
 	}
 
+	s.allowedHosts = allowedRequestHosts(addr, s.publicOrigin, s.hasPublicOrigin)
 	handler, err := s.httpHandler()
 	if err != nil {
 		return err
@@ -294,7 +296,54 @@ func (s *UIServer) httpHandler() (http.Handler, error) {
 		}
 	})
 
-	return uiSecurityHeaders(s.tls.enabled, uiAuthMiddleware(s.auth, mux)), nil
+	return uiSecurityHeaders(s.tls.enabled, hostAllowlistMiddleware(s.allowedHosts, s.trustProxyHeaders, s.logger, uiAuthMiddleware(s.auth, mux))), nil
+}
+
+type requestHost struct {
+	Host string
+	Port string
+}
+
+// allowedRequestHosts lists the hosts the UI answers to. After DNS rebinding a
+// browser sends the attacker's hostname, so answering only known hosts keeps a
+// malicious site from reading an unauthenticated loopback UI.
+func allowedRequestHosts(addr string, publicOrigin normalizedOrigin, hasPublicOrigin bool) map[requestHost]struct{} {
+	hosts := make(map[requestHost]struct{})
+	if hasPublicOrigin {
+		hosts[requestHost{Host: publicOrigin.Host, Port: publicOrigin.Port}] = struct{}{}
+	}
+	if isLoopbackListenAddress(addr) {
+		if _, port, err := net.SplitHostPort(addr); err == nil && port != "" && port != "0" {
+			for _, host := range []string{"localhost", "127.0.0.1", "::1"} {
+				hosts[requestHost{Host: host, Port: port}] = struct{}{}
+			}
+		}
+	}
+	return hosts
+}
+
+// hostAllowlistMiddleware rejects requests for unknown hosts. Without a public
+// origin, a non-loopback bind has no allowlist and relies on the mandatory
+// authentication instead.
+func hostAllowlistMiddleware(allowed map[requestHost]struct{}, trustProxyHeaders bool, logger *log.Logger, next http.Handler) http.Handler {
+	if len(allowed) == 0 {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		target, err := requestTargetOrigin(r, trustProxyHeaders)
+		if err == nil {
+			if _, ok := allowed[requestHost{Host: target.Host, Port: target.Port}]; ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		logger.WarnWithFields("Rejected request for unrecognized host", "host", r.Host, "path", r.URL.Path)
+		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
+	})
 }
 
 func isLoopbackListenAddress(addr string) bool {

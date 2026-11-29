@@ -512,3 +512,57 @@ func TestValidateMutationOrigin(t *testing.T) {
 		}
 	})
 }
+
+func TestHostAllowlistBlocksDNSRebinding(t *testing.T) {
+	logger := log.NewLogger(log.WithLevel(logrus.PanicLevel))
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	publicOrigin := normalizedOrigin{Scheme: "https", Host: "console.example", Port: "443"}
+
+	tests := []struct {
+		name         string
+		addr         string
+		public       bool
+		trustProxy   bool
+		host         string
+		forwarded    string
+		path         string
+		wantStatus   int
+		tlsTerminate bool
+	}{
+		{name: "loopback localhost", addr: "127.0.0.1:8081", host: "localhost:8081", wantStatus: http.StatusOK},
+		{name: "loopback IPv4", addr: "127.0.0.1:8081", host: "127.0.0.1:8081", wantStatus: http.StatusOK},
+		{name: "loopback IPv6", addr: "127.0.0.1:8081", host: "[::1]:8081", wantStatus: http.StatusOK},
+		{name: "rebound attacker host", addr: "127.0.0.1:8081", host: "attacker.example:8081", wantStatus: http.StatusMisdirectedRequest},
+		{name: "loopback wrong port", addr: "127.0.0.1:8081", host: "localhost:9999", wantStatus: http.StatusMisdirectedRequest},
+		{name: "health stays reachable", addr: "127.0.0.1:8081", host: "attacker.example:8081", path: "/health", wantStatus: http.StatusOK},
+		{name: "public origin", addr: "0.0.0.0:8443", public: true, host: "console.example", tlsTerminate: true, wantStatus: http.StatusOK},
+		{name: "public bind rejects other host", addr: "0.0.0.0:8443", public: true, host: "attacker.example", tlsTerminate: true, wantStatus: http.StatusMisdirectedRequest},
+		{name: "trusted proxy forwarded host", addr: "0.0.0.0:8081", public: true, trustProxy: true, host: "nzovu-ui:8081", forwarded: "console.example", wantStatus: http.StatusOK},
+		{name: "untrusted forwarded host ignored", addr: "0.0.0.0:8081", public: true, host: "nzovu-ui:8081", forwarded: "console.example", wantStatus: http.StatusMisdirectedRequest},
+		{name: "public bind without origin relies on auth", addr: "0.0.0.0:8443", host: "anything.example", wantStatus: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allowed := allowedRequestHosts(tt.addr, publicOrigin, tt.public)
+			handler := hostAllowlistMiddleware(allowed, tt.trustProxy, logger, next)
+			path := tt.path
+			if path == "" {
+				path = "/"
+			}
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.Host = tt.host
+			if tt.tlsTerminate {
+				request.TLS = &tls.ConnectionState{}
+			}
+			if tt.forwarded != "" {
+				request.Header.Set("X-Forwarded-Host", tt.forwarded)
+				request.Header.Set("X-Forwarded-Proto", "https")
+			}
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, request)
+			if recorder.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", recorder.Code, tt.wantStatus)
+			}
+		})
+	}
+}
