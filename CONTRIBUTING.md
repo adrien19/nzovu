@@ -490,7 +490,7 @@ If you're modifying `.proto` files:
 
 - **Questions**: Open a GitHub Discussion
 - **Bugs**: Open a GitHub Issue
-- **Security**: Contact the repository owner privately.
+- **Security**: Do not open a public issue; report privately as described in the [security policy](./SECURITY.md).
 
 ## Recognition
 

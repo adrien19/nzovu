@@ -349,6 +349,8 @@ func setupTestEnvironmentWithTLSGatewayCertificates(t *testing.T, certs *TestCer
 		Env: map[string]string{
 			"POSTGRES_PASSWORD": "nzovu", // Password must be passed via environment
 		},
+		// Copied files are root-owned, so the throwaway test keys must be
+		// readable by the image's unprivileged user (UID 65532).
 		Files: []testcontainers.ContainerFile{
 			{
 				HostFilePath:      certs.ServerCert,
@@ -358,7 +360,7 @@ func setupTestEnvironmentWithTLSGatewayCertificates(t *testing.T, certs *TestCer
 			{
 				HostFilePath:      certs.ServerKey,
 				ContainerFilePath: "/certs/server.key",
-				FileMode:          0o600,
+				FileMode:          0o644,
 			},
 			{
 				HostFilePath:      gatewayCACert,
@@ -373,7 +375,7 @@ func setupTestEnvironmentWithTLSGatewayCertificates(t *testing.T, certs *TestCer
 			{
 				HostFilePath:      gatewayClientKey,
 				ContainerFilePath: "/certs/client.key",
-				FileMode:          0o600,
+				FileMode:          0o644,
 			},
 		},
 		WaitingFor: wait.ForHTTP("/health").

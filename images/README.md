@@ -76,6 +76,31 @@ docker build \
   -t nzovu:1.2.3 .
 ```
 
+## Runtime User
+
+Both images run as the unprivileged `nzovu` user with the fixed UID/GID
+`65532:65532`. Nzovu does not need root: its default ports (`9000`, `8080`) are
+above 1024.
+
+- `Dockerfile.sqlite` makes `/data` writable by this user and uses it as the
+  working directory, so the default `nzovu.db` path resolves to `/data/nzovu.db`.
+- Mounted volumes that Nzovu writes to must be owned by `65532`. Docker
+  initializes new named volumes from the image, but existing volumes keep their
+  ownership; see the [migration guide](../deploy/NZOVU_MIGRATION.md).
+- Certificates and keys, for example under `/secrets`, must be readable by UID
+  or GID `65532`. Prefer group access to a world-readable key:
+  `chgrp 65532 server.key && chmod 0640 server.key`.
+
+For Kubernetes, enforce the same identity:
+
+```yaml
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+```
+
 ## Image Comparison
 
 | Feature | Dockerfile (Prod) | Dockerfile.sqlite (Dev) |

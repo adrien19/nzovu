@@ -66,10 +66,17 @@ Before upgrading an existing installation:
 3. Keep the original Compose project name (`-p <existing-project>`) and volume
    keys. `postgres-data`, `sqlite-data`, `pgadminData`, `prometheus-data` and
    `grafana-data` remain stable. Do not use `down --volumes` during migration.
-4. Stop all old writers before starting Nzovu. The SQL migration advisory lock
+4. Grant the unprivileged container user access. Nzovu images run as UID/GID
+   `65532`, while earlier images ran as root, so a retained SQLite volume is
+   root-owned. Change its ownership once while the broker is stopped, using the
+   actual volume name recorded in step 1:
+   `docker run --rm -v <existing-project>_sqlite-data:/data alpine:3.24 chown -R 65532:65532 /data`.
+   TLS certificates and keys mounted at `/secrets` must also be readable by
+   UID or GID `65532`; see [`images/README.md`](../images/README.md#runtime-user).
+5. Stop all old writers before starting Nzovu. The SQL migration advisory lock
    is now `nzovu_schema_migration`; mixed-version startup is unsupported. SQL
    schemas and serialized payloads are unchanged.
-5. Start the broker, then the UI and monitoring. Verify known queues, messages
+6. Start the broker, then the UI and monitoring. Verify known queues, messages
    and schemas before resuming clients. Keep `NZOVU_NETWORK_NAME` consistent
    across the broker and monitoring stacks.
 
