@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
 	vaultapi "github.com/hashicorp/vault/api"
@@ -23,7 +24,13 @@ func NewVaultAdapter() *VaultAdapter {
 
 func (v *VaultAdapter) FetchKeys() (*KeySet, error) {
 	config := vaultapi.DefaultConfig()
-	config.Address = v.vaultEndpoint
+	if config.Error != nil {
+		return nil, fmt.Errorf("read Vault client configuration: %w", config.Error)
+	}
+	// Leave the client default (VAULT_ADDR) in place unless VAULT_ENDPOINT is set.
+	if v.vaultEndpoint != "" {
+		config.Address = v.vaultEndpoint
+	}
 
 	client, err := vaultapi.NewClient(config)
 	if err != nil {
@@ -32,7 +39,11 @@ func (v *VaultAdapter) FetchKeys() (*KeySet, error) {
 
 	switch v.authMethod {
 	case "TOKEN":
-		client.SetToken(os.Getenv("VAULT_TOKEN"))
+		token := os.Getenv("VAULT_TOKEN")
+		if token == "" {
+			return nil, errors.New("VAULT_TOKEN is required for Vault TOKEN authentication")
+		}
+		client.SetToken(token)
 	case "APPROLE":
 		roleID := os.Getenv("VAULT_APPROLE_ROLE_ID")
 		secretID := os.Getenv("VAULT_APPROLE_SECRET_ID")
@@ -43,7 +54,10 @@ func (v *VaultAdapter) FetchKeys() (*KeySet, error) {
 		}
 		resp, err := client.Logical().Write("auth/approle/login", data)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("vault AppRole login: %w", err)
+		}
+		if resp == nil || resp.Auth == nil || resp.Auth.ClientToken == "" {
+			return nil, errors.New("vault AppRole login returned no client token")
 		}
 		client.SetToken(resp.Auth.ClientToken)
 	default:
@@ -101,7 +115,7 @@ func vaultKeySet(data map[string]interface{}) (*KeySet, error) {
 
 // Environment Variables:
 
-// VAULT_ENDPOINT: The endpoint where Vault is running.
+// VAULT_ENDPOINT: The endpoint where Vault is running; defaults to VAULT_ADDR.
 // VAULT_AUTH_METHOD: The authentication method ("TOKEN" or "APPROLE").
 // VAULT_TOKEN: If using token authentication, this is the token.
 // VAULT_APPROLE_ROLE_ID and VAULT_APPROLE_SECRET_ID: If using AppRole authentication, these are the role ID and secret ID respectively.

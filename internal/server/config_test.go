@@ -538,6 +538,40 @@ func TestAuthFailureLimitFromFlags(t *testing.T) {
 	assert.False(t, config.AuthFailureLimitEnabled)
 }
 
+func TestProductionVaultEndpointRequiresHTTPS(t *testing.T) {
+	config := ProductionConfig()
+	config.StorageType = "sqlite"
+	config.CertFile = "server.crt"
+	config.KeyFile = "server.key"
+	config.EncryptionKeySourceType = "VAULT"
+	config.MetricsBearerToken = "metrics-secret"
+	config.AuthEnabled = true
+	config.APIKeys = []string{testAPIKey}
+
+	for _, endpoint := range []string{"", "https://vault.example:8200", "HTTPS://vault.example"} {
+		config.VaultEndpoint = endpoint
+		require.NoError(t, config.Validate(), endpoint)
+	}
+	for _, endpoint := range []string{"http://vault.example:8200", "vault.example:8200", "https://"} {
+		config.VaultEndpoint = endpoint
+		require.ErrorContains(t, config.Validate(), "vault endpoint must be an https:// URL", endpoint)
+	}
+
+	development := DefaultConfig()
+	development.EncryptionEnabled = true
+	development.EncryptionKeySourceType = "VAULT"
+	development.VaultEndpoint = "http://127.0.0.1:8200"
+	require.NoError(t, development.Validate())
+}
+
+func TestVaultEndpointFallsBackToVaultAddr(t *testing.T) {
+	t.Setenv("VAULT_ENDPOINT", "")
+	t.Setenv("VAULT_ADDR", "https://vault-addr.example")
+	assert.Equal(t, "https://vault-addr.example", ProductionConfig().VaultEndpoint)
+	t.Setenv("VAULT_ENDPOINT", "https://vault-endpoint.example")
+	assert.Equal(t, "https://vault-endpoint.example", ProductionConfig().VaultEndpoint)
+}
+
 func TestRateLimitDefaultsAndValidation(t *testing.T) {
 	t.Setenv("RATE_LIMIT_ENABLED", "")
 	t.Setenv("RATE_LIMIT_REQUESTS_PER_SECOND", "")

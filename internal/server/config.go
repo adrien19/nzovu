@@ -83,6 +83,7 @@ type Config struct {
 	// Payload Encryption Configuration
 	EncryptionEnabled                   bool
 	EncryptionKeySourceType             string
+	VaultEndpoint                       string // VAULT_ENDPOINT, falling back to VAULT_ADDR
 	AllowLocalEncryptionKeyInProduction bool
 
 	// Rate Limiting Configuration
@@ -145,6 +146,7 @@ func DefaultConfig() *Config {
 		APIKeys:                             getEnvSlice("API_KEYS", nil),
 		EncryptionEnabled:                   getEnvBool("ENABLE_ENCRYPTION", false),
 		EncryptionKeySourceType:             getEnv("ENCRYPTION_KEY_SOURCE_TYPE", ""),
+		VaultEndpoint:                       getEnv("VAULT_ENDPOINT", getEnv("VAULT_ADDR", "")),
 		AllowLocalEncryptionKeyInProduction: getEnvBool("ALLOW_LOCAL_ENCRYPTION_KEY_IN_PRODUCTION", false),
 		RateLimitEnabled:                    getEnvBool("RATE_LIMIT_ENABLED", false),
 		RateLimitRequestsPerSecond:          getEnvFloat64("RATE_LIMIT_REQUESTS_PER_SECOND", 100),
@@ -201,6 +203,7 @@ func ProductionConfig() *Config {
 		APIKeys:                             getEnvSlice("API_KEYS", nil),
 		EncryptionEnabled:                   getEnvBool("ENABLE_ENCRYPTION", true),
 		EncryptionKeySourceType:             getEnv("ENCRYPTION_KEY_SOURCE_TYPE", ""),
+		VaultEndpoint:                       getEnv("VAULT_ENDPOINT", getEnv("VAULT_ADDR", "")),
 		AllowLocalEncryptionKeyInProduction: getEnvBool("ALLOW_LOCAL_ENCRYPTION_KEY_IN_PRODUCTION", false),
 		RateLimitEnabled:                    getEnvBool("RATE_LIMIT_ENABLED", true),
 		RateLimitRequestsPerSecond:          getEnvFloat64("RATE_LIMIT_REQUESTS_PER_SECOND", 100),
@@ -251,6 +254,11 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("LOCAL encryption keys require explicit production override")
 			}
 		case "VAULT":
+			if !c.IsDevelopment {
+				if err := validateProductionVaultEndpoint(c.VaultEndpoint); err != nil {
+					return err
+				}
+			}
 		default:
 			return fmt.Errorf("encryption key source type must be LOCAL or VAULT")
 		}
@@ -341,6 +349,20 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	return nil
+}
+
+// validateProductionVaultEndpoint rejects plaintext Vault endpoints, which would
+// expose the Vault token and the payload encryption keys in transit. An empty
+// endpoint keeps the Vault client's HTTPS default.
+func validateProductionVaultEndpoint(endpoint string) error {
+	if endpoint == "" {
+		return nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" {
+		return fmt.Errorf("vault endpoint must be an https:// URL in production")
+	}
 	return nil
 }
 
