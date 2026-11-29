@@ -409,6 +409,10 @@ ci-test-migrations:
 	CGO_ENABLED=1 go test -tags="test_dep sqlite" ./pkg/repository/sqlite -run '^TestSchemaMigration_' -count=1
 	CGO_ENABLED=1 go test -tags="test_dep integration" ./pkg/repository/postgres -run '^TestSchemaMigration_' -count=1
 
+.PHONY: check-go-toolchain
+check-go-toolchain:
+	bash hacks/scripts/check-go-toolchain.sh
+
 .PHONY: test-release
 test-release:
 	bash -n release/prepare.sh

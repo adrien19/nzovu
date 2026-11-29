@@ -138,11 +138,11 @@ Both Dockerfiles use multi-stage builds for optimization:
 
 ```dockerfile
 # Stage 1: Builder - compiles the Go binary
-FROM golang:6.0-alpine3.22 as builder
+FROM golang:1.26.11-alpine3.24 AS builder
 # ... build steps ...
 
 # Stage 2: Runtime - minimal image with only the binary
-FROM alpine:latest
+FROM alpine:3.24
 # ... copy binary and minimal runtime files ...
 ```
 
@@ -161,6 +161,10 @@ When adding new features or dependencies:
 2. **If requires CGO**: Update both Dockerfiles
 3. **If SQLite-specific**: Update only `Dockerfile.sqlite`
 4. Keep both files in sync for common changes (version args, entrypoint, etc.)
+5. **Go toolchain:** `go.mod` selects the Go version for CI, govulncheck and
+   release binaries. When upgrading Go, change the `go` directive and both
+   `FROM golang:` tags in the same commit; `make check-go-toolchain` fails if
+   they differ.
 
 ## Troubleshooting
 
