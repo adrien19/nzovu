@@ -6,8 +6,19 @@ finished to release connections and heartbeat workers. All in-repository
 examples use this API.
 
 Use the server's gRPC endpoint (normally port 9000), not its HTTP gateway.
-`ClientOptions.APIKey` supplies authentication. Configure `ClientOptions.TLSCredentials` for encrypted
-connections and mTLS; nil TLS credentials selects plaintext for development.
+`ClientOptions.APIKey` supplies authentication.
+
+Connections use TLS 1.2 or newer with the system trust store by default. Set
+`ClientOptions.TLSCredentials` to trust a private CA or to present a client
+certificate for mTLS. Plaintext requires `ClientOptions.Insecure: true` and is
+intended only for a local development server; API keys are then sent
+unencrypted. `Insecure` and `TLSCredentials` cannot be combined.
+
+```go
+// Local development server started with --dev.
+dev, err := client.NewNzovuClient("localhost:9000", client.ClientOptions{Insecure: true})
+```
+
 Set timeouts/retry limits through `ClientOptions` for your workload.
 
 Claims return worker/attempt ownership. Acknowledge, renew and heartbeat with

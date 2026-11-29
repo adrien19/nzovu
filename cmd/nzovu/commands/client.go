@@ -3,8 +3,10 @@ package commands
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -80,25 +82,13 @@ func CreateClient(opts *ClientOptions) (*client.NzovuClient, error) {
 		MaxHeartBeatWorkers: client.DefaultMaxHeartBeatWorkers,
 	}
 
-	// Configure TLS credentials only if not using insecure connection
-	if !opts.Insecure {
-		var tlsConfig *tls.Config
-
-		if opts.CertFile != "" && opts.KeyFile != "" {
-			// mTLS with client certificates
-			cert, err := tls.LoadX509KeyPair(opts.CertFile, opts.KeyFile)
-			if err != nil {
-				return nil, fmt.Errorf("failed to load client certificates: %w", err)
-			}
-
-			tlsConfig = &tls.Config{
-				Certificates: []tls.Certificate{cert},
-			}
-		} else {
-			// Server-side TLS only
-			tlsConfig = &tls.Config{}
+	if opts.Insecure {
+		clientOpts.Insecure = true
+	} else {
+		tlsConfig, err := cliTLSConfig(opts)
+		if err != nil {
+			return nil, err
 		}
-
 		clientOpts.TLSCredentials = credentials.NewTLS(tlsConfig)
 	}
 
@@ -108,6 +98,34 @@ func CreateClient(opts *ClientOptions) (*client.NzovuClient, error) {
 	log.Printf("Connecting to server at %s (insecure=%v)", opts.Server, opts.Insecure)
 	// Create the client
 	return client.NewNzovuClient(opts.Server, clientOpts)
+}
+
+// cliTLSConfig trusts --ca-file when given, so private CAs work without
+// falling back to --insecure, and presents client certificates for mTLS.
+func cliTLSConfig(opts *ClientOptions) (*tls.Config, error) {
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+
+	if opts.CertFile != "" && opts.KeyFile != "" {
+		cert, err := tls.LoadX509KeyPair(opts.CertFile, opts.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load client certificates: %w", err)
+		}
+		tlsConfig.Certificates = []tls.Certificate{cert}
+	}
+
+	if opts.CAFile != "" {
+		caPEM, err := os.ReadFile(opts.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read CA certificate: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caPEM) {
+			return nil, fmt.Errorf("failed to parse CA certificate %s", opts.CAFile)
+		}
+		tlsConfig.RootCAs = pool
+	}
+
+	return tlsConfig, nil
 }
 
 // WithClient is a helper function that creates a client and passes it to a function

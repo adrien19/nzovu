@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -157,14 +158,20 @@ const (
 )
 
 type ClientOptions struct {
-	APIKey                   string
-	MaxRetries               int
-	InitialBackoff           time.Duration
-	MaxBackoff               time.Duration
-	MaxHeartBeatWorkers      int
-	DefaultRPCTimeout        time.Duration
-	TLSCredentials           credentials.TransportCredentials // Define as per your gRPC setup
-	Connector                Connector                        // User-provided Connector
+	APIKey              string
+	MaxRetries          int
+	InitialBackoff      time.Duration
+	MaxBackoff          time.Duration
+	MaxHeartBeatWorkers int
+	DefaultRPCTimeout   time.Duration
+	// TLSCredentials overrides the default TLS configuration, for example to
+	// trust a private CA or present a client certificate for mTLS. When nil and
+	// Insecure is false, the client uses TLS 1.2+ with the system trust store.
+	TLSCredentials credentials.TransportCredentials
+	// Insecure selects a plaintext connection for local development. It cannot
+	// be combined with TLSCredentials. API keys are sent unencrypted.
+	Insecure                 bool
+	Connector                Connector // User-provided Connector
 	MaxHeartbeatRetryCount   int
 	SendMessageHeartbeatFunc func(context.Context, string, string) (*queueservice_pb.SendMessageHeartBeatResponse, error)
 }
@@ -200,6 +207,9 @@ type NzovuClient struct {
 
 // NewNzovuClient returns a new Nzovu client
 func NewNzovuClient(address string, opts ClientOptions) (*NzovuClient, error) {
+	if _, err := transportCredentials(opts); err != nil {
+		return nil, err
+	}
 	client := &NzovuClient{
 		closeChan: make(chan struct{}),
 		closed:    false,
@@ -240,9 +250,6 @@ func checkDefaultClientOptions(opts ClientOptions) ClientOptions {
 	if opts.MaxBackoff == 0 {
 		opts.MaxBackoff = DefaultMaxBackoff
 	}
-	if opts.TLSCredentials == nil {
-		opts.TLSCredentials = nil // or an appropriate default TLS config
-	}
 	if opts.MaxHeartBeatWorkers == 0 {
 		opts.MaxHeartBeatWorkers = DefaultMaxHeartBeatWorkers
 	}
@@ -255,18 +262,31 @@ func checkDefaultClientOptions(opts ClientOptions) ClientOptions {
 	return opts
 }
 
+// transportCredentials selects TLS unless plaintext is explicitly requested, so
+// API keys are never sent unencrypted by default.
+func transportCredentials(opts ClientOptions) (credentials.TransportCredentials, error) {
+	switch {
+	case opts.Insecure && opts.TLSCredentials != nil:
+		return nil, errors.New("client options Insecure and TLSCredentials cannot be combined")
+	case opts.TLSCredentials != nil:
+		return opts.TLSCredentials, nil
+	case opts.Insecure:
+		return insecure.NewCredentials(), nil
+	default:
+		return credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12}), nil
+	}
+}
+
 func DefaultServerConnector(address string, opts ClientOptions) (queueservice_pb.QueueServiceClient, *grpc.ClientConn, error) {
+	transport, err := transportCredentials(opts)
+	if err != nil {
+		return nil, nil, err
+	}
 	backoff := opts.InitialBackoff
 	for i := 0; i < opts.MaxRetries; i++ {
 		// ...
 		var conn *grpc.ClientConn
-		var err error
-		dialOptions := []grpc.DialOption{}
-		if opts.TLSCredentials != nil {
-			dialOptions = append(dialOptions, grpc.WithTransportCredentials(opts.TLSCredentials))
-		} else {
-			dialOptions = append(dialOptions, grpc.WithTransportCredentials(insecure.NewCredentials()))
-		}
+		dialOptions := []grpc.DialOption{grpc.WithTransportCredentials(transport)}
 		if opts.APIKey != "" {
 			dialOptions = append(dialOptions, grpc.WithUnaryInterceptor(apiKeyUnaryClientInterceptor(opts.APIKey)))
 		}

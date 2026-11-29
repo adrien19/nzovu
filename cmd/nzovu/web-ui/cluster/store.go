@@ -317,6 +317,7 @@ func clientOptions(cluster Cluster) (client.ClientOptions, error) {
 
 	opts := client.ClientOptions{MaxRetries: 3, APIKey: apiKey}
 	if cluster.TransportMode == TransportPlaintext {
+		opts.Insecure = true
 		return opts, nil
 	}
 

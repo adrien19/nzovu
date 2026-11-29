@@ -28,7 +28,7 @@ func TestAuthenticationGRPC(t *testing.T) {
 	_, err = service.ListQueues(context.Background(), &queueservicepb.ListQueuesRequest{})
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 
-	client, err := nzovuclient.NewNzovuClient(env.GRPCAddr, nzovuclient.ClientOptions{APIKey: helpers.TestAPIKey})
+	client, err := nzovuclient.NewNzovuClient(env.GRPCAddr, nzovuclient.ClientOptions{APIKey: helpers.TestAPIKey, Insecure: true})
 	require.NoError(t, err)
 	defer client.Close()
 	_, err = client.ListQueues(context.Background(), "")

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -385,6 +387,58 @@ func TestNewNzovuClient(t *testing.T) {
 				return
 			}
 		})
+	}
+}
+
+func TestTransportCredentials(t *testing.T) {
+	custom := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS13})
+	tests := []struct {
+		name         string
+		opts         ClientOptions
+		wantProtocol string
+		wantSame     bool
+		wantErr      bool
+	}{
+		{name: "defaults to TLS", opts: ClientOptions{}, wantProtocol: "tls"},
+		{name: "defaults to TLS with API key", opts: ClientOptions{APIKey: "key"}, wantProtocol: "tls"},
+		{name: "explicit plaintext", opts: ClientOptions{Insecure: true}, wantProtocol: "insecure"},
+		{name: "custom TLS credentials", opts: ClientOptions{TLSCredentials: custom}, wantProtocol: "tls", wantSame: true},
+		{name: "rejects plaintext with TLS credentials", opts: ClientOptions{Insecure: true, TLSCredentials: custom}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := transportCredentials(tt.opts)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("transportCredentials() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+			if protocol := got.Info().SecurityProtocol; protocol != tt.wantProtocol {
+				t.Fatalf("SecurityProtocol = %q, want %q", protocol, tt.wantProtocol)
+			}
+			if tt.wantSame && got != tt.opts.TLSCredentials {
+				t.Fatal("custom TLS credentials were replaced")
+			}
+		})
+	}
+}
+
+func TestNewNzovuClientRejectsConflictingTransport(t *testing.T) {
+	connectorCalled := false
+	_, err := NewNzovuClient("bufnet", ClientOptions{
+		Insecure:       true,
+		TLSCredentials: credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12}),
+		Connector: func(string, ClientOptions) (queueservice_pb.QueueServiceClient, *grpc.ClientConn, error) {
+			connectorCalled = true
+			return nil, nil, nil
+		},
+	})
+	if err == nil {
+		t.Fatal("NewNzovuClient() error = nil, want conflicting transport error")
+	}
+	if connectorCalled {
+		t.Fatal("connector was called despite invalid transport options")
 	}
 }
 

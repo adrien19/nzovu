@@ -9,6 +9,9 @@ and pull requests for changes.
 - Import the Go client from `github.com/adrien19/nzovu/client` and construct it
   with `client.NewNzovuClient(address, client.ClientOptions{...})`. Its concrete
   type is `*client.NzovuClient`; the old constructor/type aliases are removed.
+- The Go client uses TLS by default. Leaving `ClientOptions.TLSCredentials`
+  unset no longer selects plaintext; set `ClientOptions.Insecure: true` for a
+  plaintext development server.
 - CLI/UI sources moved from `cmd/chronoq` to `cmd/nzovu`. Server sources moved
   from `pkg/chronoqueue` to `pkg/nzovu`, with `NzovuServer` and
   `NewNzovuServer`. Update imports and local build scripts together.
