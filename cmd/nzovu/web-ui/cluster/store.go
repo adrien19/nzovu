@@ -305,7 +305,7 @@ func clientOptions(cluster Cluster) (client.ClientOptions, error) {
 
 	apiKeyEnv := cluster.APIKeyEnv
 	if apiKeyEnv == "" {
-		apiKeyEnv = "NZOVU_API_KEY"
+		apiKeyEnv = "NZOVU_API_KEY" //nolint:gosec // environment variable name, not a credential
 	}
 	apiKey := os.Getenv(apiKeyEnv)
 	if cluster.APIKeyEnv == "" {

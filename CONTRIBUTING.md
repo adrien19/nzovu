@@ -410,7 +410,7 @@ All pull requests automatically trigger our CI pipeline. See [CI/CD Guide](.gith
 
 Your PR must pass these checks:
 
-- ✅ **Code Quality & Linting** - golangci-lint passes
+- ✅ **Code Quality & Linting** - golangci-lint passes, including [gosec](https://github.com/securego/gosec) security checks configured in [`.golangci.yml`](.golangci.yml)
 - ✅ **Unit Tests** - All tests pass with good coverage
 - ✅ **Integration Tests** - Integration tests pass
 - ✅ **Vulnerability Scan** - govulncheck finds no reachable vulnerabilities
@@ -418,6 +418,8 @@ Your PR must pass these checks:
 - ✅ **Docker Build** - Docker image builds (for relevant changes)
 
 [CodeQL](.github/workflows/codeql.yml) also analyzes Go, JavaScript, Python and the GitHub Actions workflows on every pull request. Its alerts appear in the repository's Security tab and as pull request annotations; they do not block merging. `examples/` and vendored third-party bundles are excluded, as configured in [`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml).
+
+When gosec reports a false positive, fix the code if practical. Otherwise suppress only that line with `//nolint:gosec // <reason>` and state why the finding does not apply.
 
 ### Local CI Simulation
 

@@ -248,5 +248,5 @@ func newSecureRand() *mrand.Rand {
 	if err := binary.Read(rand.Reader, binary.LittleEndian, &seed); err != nil {
 		seed = time.Now().UnixNano()
 	}
-	return mrand.New(mrand.NewSource(seed))
+	return mrand.New(mrand.NewSource(seed)) //nolint:gosec // weighted queue selection, not security-sensitive
 }

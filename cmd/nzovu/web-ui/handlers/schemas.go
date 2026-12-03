@@ -389,7 +389,7 @@ func mapString(m map[string]interface{}, key string) string {
 }
 
 func mapInt32(m map[string]interface{}, key string) int32 {
-	return int32(mapInt64(m, key))
+	return int32(mapInt64(m, key)) //nolint:gosec // values originate from int32 protobuf fields
 }
 
 func mapInt64(m map[string]interface{}, key string) int64 {
