@@ -1256,37 +1256,12 @@ func (h *QueuesHandler) MessageDetail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		escapedID := html.EscapeString(messageID)
-		escapedPayload := html.EscapeString(payload)
-
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		htmlContent := fmt.Sprintf(`
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onclick="document.getElementById('message-modal').innerHTML=''">
-  <div class="w-full max-w-2xl nzovu-panel p-5 bg-[linear-gradient(180deg,rgba(255,255,255,0.04),rgba(11,15,13,0.97))]" onclick="event.stopPropagation()">
-    <div class="mb-4 flex items-center justify-between">
-      <h3 class="text-xl font-semibold text-white">Message Details</h3>
-      <button onclick="document.getElementById('message-modal').innerHTML=''" class="text-zinc-400 hover:text-white">✕</button>
-    </div>
-    <div class="mb-4">
-      <div class="nzovu-label mb-1">Message ID</div>
-      <div class="flex items-center gap-2 rounded-lg border border-line bg-zinc-950/80 px-3 py-2">
-        <code class="flex-1 break-all font-mono text-xs text-zinc-200">%s</code>
-        <button onclick="navigator.clipboard.writeText('%s')" class="shrink-0 text-zinc-400 hover:text-white text-xs">Copy</button>
-      </div>
-    </div>
-    <div>
-      <div class="nzovu-label mb-1">Payload</div>
-      <pre class="max-h-96 overflow-auto rounded-xl border border-line bg-zinc-950/80 p-4 text-xs text-zinc-200 font-mono whitespace-pre-wrap break-words">%s</pre>
-    </div>
-    <div class="mt-5 flex justify-end">
-      <button onclick="document.getElementById('message-modal').innerHTML=''" class="nzovu-btn">Close</button>
-    </div>
-  </div>
-</div>`, escapedID, escapedID, escapedPayload)
-
-		if _, err := w.Write([]byte(htmlContent)); err != nil {
-			h.logger.ErrorWithFields("Failed to write message detail", "error", err)
-		}
+		// html/template escapes each value for its context, including the
+		// data-copy attribute, so neither field can break out of its markup.
+		h.renderFragment(w, "message_detail_modal", map[string]any{
+			"MessageID": messageID,
+			"Payload":   payload,
+		})
 		return
 	}
 

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"html/template"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -564,5 +565,38 @@ func TestHostAllowlistBlocksDNSRebinding(t *testing.T) {
 				t.Fatalf("status = %d, want %d", recorder.Code, tt.wantStatus)
 			}
 		})
+	}
+}
+
+func TestMessageDetailModalEscapesUntrustedValues(t *testing.T) {
+	templates, err := template.New("").Funcs(templateFuncs()).ParseFS(content,
+		"templates/layouts/*.gohtml", "templates/partials/*.gohtml", "templates/pages/*.gohtml")
+	if err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+
+	var rendered strings.Builder
+	err = templates.ExecuteTemplate(&rendered, "message_detail_modal", map[string]any{
+		"MessageID": `x');alert(1);//"<b>`,
+		"Payload":   `</pre><script>alert(2)</script>`,
+	})
+	if err != nil {
+		t.Fatalf("render modal: %v", err)
+	}
+	output := rendered.String()
+
+	for _, forbidden := range []string{"<script>", "<b>", `x');alert(1)`, "onclick="} {
+		if strings.Contains(output, forbidden) {
+			t.Fatalf("modal output contains %q:\n%s", forbidden, output)
+		}
+	}
+	for _, expected := range []string{
+		`data-copy="x&#39;);alert(1);//&#34;&lt;b&gt;"`,
+		`&lt;/pre&gt;&lt;script&gt;alert(2)&lt;/script&gt;`,
+		`data-modal-dismiss="message-modal"`,
+	} {
+		if !strings.Contains(output, expected) {
+			t.Fatalf("modal output is missing %q:\n%s", expected, output)
+		}
 	}
 }
