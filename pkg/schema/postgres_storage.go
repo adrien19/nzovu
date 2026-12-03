@@ -367,7 +367,7 @@ func (r *PostgresRegistry) Deactivate(ctx context.Context, schemaID string, vers
 	}
 
 	r.logger.InfoWithFields("Schema deactivated", "schemaId", schemaID, "version", version)
-	return int32(rowsAffected), nil
+	return int32(rowsAffected), nil //nolint:gosec // rows are versions of one schema, which are int32
 }
 
 // Validate validates a JSON payload against a schema.

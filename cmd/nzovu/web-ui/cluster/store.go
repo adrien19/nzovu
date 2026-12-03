@@ -305,14 +305,16 @@ func clientOptions(cluster Cluster) (client.ClientOptions, error) {
 
 	apiKeyEnv := cluster.APIKeyEnv
 	if apiKeyEnv == "" {
-		apiKeyEnv = "NZOVU_API_KEY"
+		apiKeyEnv = "NZOVU_API_KEY" //nolint:gosec // environment variable name, not a credential
 	}
 	apiKey := os.Getenv(apiKeyEnv)
 	if cluster.APIKeyEnv == "" {
 		apiKey = runtimeenv.Get(apiKeyEnv)
 	}
 	if cluster.APIKeyEnv != "" && apiKey == "" {
-		return client.ClientOptions{}, fmt.Errorf("API key environment variable %q is not set", apiKeyEnv)
+		// Omit the variable name: a key pasted into the name field by mistake
+		// can pass name validation and would otherwise be logged.
+		return client.ClientOptions{}, errors.New("the API key environment variable configured for this cluster is not set")
 	}
 
 	opts := client.ClientOptions{MaxRetries: 3, APIKey: apiKey}

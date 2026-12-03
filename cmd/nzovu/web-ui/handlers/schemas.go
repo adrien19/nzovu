@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -389,7 +390,11 @@ func mapString(m map[string]interface{}, key string) string {
 }
 
 func mapInt32(m map[string]interface{}, key string) int32 {
-	return int32(mapInt64(m, key))
+	n := mapInt64(m, key)
+	if n < math.MinInt32 || n > math.MaxInt32 {
+		return 0
+	}
+	return int32(n)
 }
 
 func mapInt64(m map[string]interface{}, key string) int64 {

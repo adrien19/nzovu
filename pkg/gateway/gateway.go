@@ -73,7 +73,7 @@ func NewHTTPGateway(ctx context.Context, config GatewayConfig, logger *log.Logge
 
 	if config.UseTLS {
 		tlsConfig := &tls.Config{
-			InsecureSkipVerify: config.TLSInsecure,
+			InsecureSkipVerify: config.TLSInsecure, //nolint:gosec // development only; production configuration rejects gateway-insecure
 			MinVersion:         tls.VersionTLS12,
 		}
 

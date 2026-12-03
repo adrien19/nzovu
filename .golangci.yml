@@ -1,0 +1,26 @@
+version: "2"
+
+linters:
+  # Keep golangci-lint's standard set (errcheck, govet, ineffassign,
+  # staticcheck, unused) and add gosec security checks.
+  default: standard
+  enable:
+    - gosec
+  exclusions:
+    rules:
+      # Tests use throwaway keys, local TLS shortcuts and temporary files by design.
+      - path: (_test\.go|^tests/)
+        linters:
+          - gosec
+      # Queries interpolate only dialect placeholders and constant SQL fragments;
+      # every value is passed as a bound parameter.
+      - path: ^pkg/repository/
+        linters:
+          - gosec
+        text: "G20[12]:"
+      # Calendar conversions narrow weekday, month and day values that the time
+      # package bounds to small ranges.
+      - path: ^pkg/calendar/
+        linters:
+          - gosec
+        text: "G115:"

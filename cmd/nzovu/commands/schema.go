@@ -40,7 +40,7 @@ func newSchemaRegisterCommand() *cobra.Command {
 			schemaFile := args[1]
 
 			// Read schema from file
-			schemaBytes, err := os.ReadFile(schemaFile)
+			schemaBytes, err := os.ReadFile(schemaFile) //nolint:gosec // reads the file the CLI user names
 			if err != nil {
 				return fmt.Errorf("failed to read schema file: %w", err)
 			}
@@ -248,7 +248,7 @@ func newSchemaValidateCommand() *cobra.Command {
 			jsonFile := args[1]
 
 			// Read JSON from file
-			jsonBytes, err := os.ReadFile(jsonFile)
+			jsonBytes, err := os.ReadFile(jsonFile) //nolint:gosec // reads the file the CLI user names
 			if err != nil {
 				return fmt.Errorf("failed to read JSON file: %w", err)
 			}

@@ -63,7 +63,7 @@ The --file flag takes precedence if both inline and file are provided.`,
 
 			if filePath != "" {
 				// Read from file
-				data, err := os.ReadFile(filePath)
+				data, err := os.ReadFile(filePath) //nolint:gosec // reads the file the CLI user names
 				if err != nil {
 					return fmt.Errorf("failed to read file %s: %w", filePath, err)
 				}
@@ -246,7 +246,7 @@ Limits:
 			messagesFile := args[1]
 
 			// Read messages from file
-			data, err := os.ReadFile(messagesFile)
+			data, err := os.ReadFile(messagesFile) //nolint:gosec // reads the file the CLI user names
 			if err != nil {
 				return fmt.Errorf("failed to read messages file %s: %w", messagesFile, err)
 			}

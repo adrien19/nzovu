@@ -841,7 +841,7 @@ func (impl *implementation) CreateQueueMessagesBulk(ctx context.Context, request
 		results[origIdx] = result
 	}
 
-	failedCount := int32(len(messages)) - successCount
+	failedCount := int32(len(messages)) - successCount //nolint:gosec // bulk size is bounded by the 1MB request payload limit
 	var successStatus bool
 	switch transactionMode {
 	case queueservicepb.PostMessagesBulkRequest_ALL_OR_NOTHING:
@@ -1381,7 +1381,7 @@ func (impl *implementation) GetCalendarSchedulePreview(ctx context.Context, cale
 		ExecutionTimes: executionTimes,
 		Timezone:       preview.Timezone,
 		PreviewStart:   timestamppb.New(now),
-		TotalCount:     int32(len(executionTimes)),
+		TotalCount:     int32(len(executionTimes)), //nolint:gosec // preview count is bounded by MaxPreviewCount
 	}, nil
 }
 

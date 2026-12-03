@@ -438,7 +438,7 @@ func GenerateAttemptID(messageID, workerID string, now time.Time) string {
 	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32
 
 	// 1. Timestamp component (10 chars, millisecond precision)
-	tsMs := uint64(now.UnixMilli())
+	tsMs := uint64(now.UnixMilli()) //nolint:gosec // the current time is after the Unix epoch
 	timeStr := encodeBase32(tsMs, alphabet, 10)
 
 	// 2. Collision-resistant hash component (6 chars)

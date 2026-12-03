@@ -618,7 +618,7 @@ func (h *SchedulesHandler) parseExecutionTimes(s string) ([]*schedule_pb.TimeOfD
 			if err != nil || min < 0 || min > 59 {
 				return nil, fmt.Errorf("invalid minute in time '%s': must be 0-59", t)
 			}
-			times = append(times, &schedule_pb.TimeOfDay{Hour: int32(hour), Minute: int32(min)})
+			times = append(times, &schedule_pb.TimeOfDay{Hour: int32(hour), Minute: int32(min)}) //nolint:gosec // hour and minute are range-checked above
 		}
 	}
 	if len(times) == 0 {
@@ -696,7 +696,7 @@ func (h *SchedulesHandler) parseDaysOfWeek(strs []string) ([]int32, error) {
 		if err != nil || d < 1 || d > 7 {
 			return nil, fmt.Errorf("invalid day of week %q: must be an integer 1–7", s)
 		}
-		days = append(days, int32(d))
+		days = append(days, int32(d)) //nolint:gosec // day is range-checked above
 	}
 	return days, nil
 }
@@ -709,7 +709,7 @@ func (h *SchedulesHandler) parseDayOfMonth(s string) (int32, error) {
 	if err != nil || d < 1 || d > 31 {
 		return 0, fmt.Errorf("invalid day of month %q: must be an integer 1–31", s)
 	}
-	return int32(d), nil
+	return int32(d), nil //nolint:gosec // day is range-checked above
 }
 
 func (h *SchedulesHandler) parseYearlyDate(monthRaw, dayRaw string) (int32, int32, error) {
@@ -721,7 +721,7 @@ func (h *SchedulesHandler) parseYearlyDate(monthRaw, dayRaw string) (int32, int3
 	if err != nil || day < 1 || day > 31 {
 		return 0, 0, fmt.Errorf("invalid yearly day %q: must be an integer 1–31", dayRaw)
 	}
-	return int32(month), int32(day), nil
+	return int32(month), int32(day), nil //nolint:gosec // month and day are range-checked above
 }
 
 // isValidScheduleID returns false when the ID contains characters that break

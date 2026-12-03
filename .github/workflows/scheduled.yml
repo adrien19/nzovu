@@ -10,8 +10,6 @@ concurrency:
   group: scheduled-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-
 permissions:
   contents: read
 

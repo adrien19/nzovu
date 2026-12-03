@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"math/rand"
 	"strings"
 	"sync"
@@ -303,7 +304,7 @@ func DefaultServerConnector(address string, opts ClientOptions) (queueservice_pb
 		log.Printf("Failed to connect to %s (attempt %d/%d): %v", address, i+1, opts.MaxRetries, err)
 
 		// Sleep for backoff duration, then increase backoff, adding jitter
-		time.Sleep(backoff + time.Duration(rand.Intn(100))*time.Millisecond)
+		time.Sleep(backoff + time.Duration(rand.Intn(100))*time.Millisecond) //nolint:gosec // retry jitter, not security-sensitive
 		backoff *= 2
 		if backoff > opts.MaxBackoff {
 			backoff = opts.MaxBackoff
@@ -724,7 +725,7 @@ func (client *NzovuClient) manageHeartbeats(ctx context.Context, queueName strin
 				retryCount++
 
 				// Calculate exponential backoff time with jitter
-				backoffTime := (1 << retryCount) + rand.Intn(1000) // 2^retryCount + [0, 1000)ms jitter
+				backoffTime := (1 << retryCount) + rand.Intn(1000) //nolint:gosec // retry jitter, not security-sensitive: 2^retryCount + [0, 1000)ms
 				log.Printf("Retrying in %d milliseconds...", backoffTime)
 
 				// Wait for backoff time before the next retry
@@ -1162,6 +1163,11 @@ func (client *NzovuClient) ListSchedulesPage(ctx context.Context, prefix string,
 
 // GetScheduleHistory returns the history of a schedule
 func (client *NzovuClient) GetScheduleHistory(ctx context.Context, scheduleId string, limit int64) (*queueservice_pb.GetScheduleHistoryResponse, error) {
+	// Reject out-of-range limits instead of letting the int32 conversion wrap
+	// a large value into a small or negative page size.
+	if limit < 0 || limit > math.MaxInt32 {
+		return nil, fmt.Errorf("schedule history limit %d is out of range", limit)
+	}
 	return client.GetScheduleHistoryPage(ctx, scheduleId, int32(limit), "")
 }
 
