@@ -1,0 +1,14 @@
+name: Nzovu CodeQL configuration
+
+# paths-ignore applies to the interpreted languages (JavaScript/TypeScript,
+# Python) and to GitHub Actions workflows. Go is limited by the build step in
+# codeql.yml, which compiles only the root module, so the separate Go modules
+# under examples/ are never extracted.
+paths-ignore:
+  # Sample applications are not part of the released server and are out of
+  # scope for the security policy.
+  - examples
+  # Vendored third-party bundles; upstream projects own their findings.
+  - cmd/nzovu/web-ui/static/third-party
+  - pkg/gateway/swagger-ui/swagger-ui-bundle.js
+  - pkg/gateway/swagger-ui/swagger-ui-standalone-preset.js

@@ -417,6 +417,8 @@ Your PR must pass these checks:
 - ✅ **Build** - Binaries build successfully
 - ✅ **Docker Build** - Docker image builds (for relevant changes)
 
+[CodeQL](.github/workflows/codeql.yml) also analyzes Go, JavaScript, Python and the GitHub Actions workflows on every pull request. Its alerts appear in the repository's Security tab and as pull request annotations; they do not block merging. `examples/` and vendored third-party bundles are excluded, as configured in [`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml).
+
 ### Local CI Simulation
 
 Run the same checks locally:
