@@ -648,7 +648,7 @@ nzovu/examples/interview-platform/
 
 - **Docker** & **Docker Compose** (for Nzovu server & PostgreSQL)
 - **Go 1.26.11** (for backend & workers)
-- **Node.js 22** & **npm/pnpm** (for frontend)
+- **Node.js 22** & **npm** (for frontend)
 - **Clerk Account** (free tier available at <https://clerk.com>)
 
 ### Run the backend and workers
