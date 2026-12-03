@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"log"
+	"math"
 	"net"
 	"reflect"
 	"sync/atomic"
@@ -1997,5 +1998,13 @@ func TestNzovuClient_CancelMessage(t *testing.T) {
 				t.Errorf("CancelMessage() expected success = true, got false")
 			}
 		})
+	}
+}
+
+func TestGetScheduleHistoryRejectsOutOfRangeLimit(t *testing.T) {
+	client := &NzovuClient{}
+	for _, limit := range []int64{-1, math.MaxInt32 + 1, math.MaxInt64} {
+		_, err := client.GetScheduleHistory(context.Background(), "schedule", limit)
+		require.ErrorContains(t, err, "out of range", "limit %d", limit)
 	}
 }

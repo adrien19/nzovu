@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"math/rand"
 	"strings"
 	"sync"
@@ -1162,6 +1163,11 @@ func (client *NzovuClient) ListSchedulesPage(ctx context.Context, prefix string,
 
 // GetScheduleHistory returns the history of a schedule
 func (client *NzovuClient) GetScheduleHistory(ctx context.Context, scheduleId string, limit int64) (*queueservice_pb.GetScheduleHistoryResponse, error) {
+	// Reject out-of-range limits instead of letting the int32 conversion wrap
+	// a large value into a small or negative page size.
+	if limit < 0 || limit > math.MaxInt32 {
+		return nil, fmt.Errorf("schedule history limit %d is out of range", limit)
+	}
 	return client.GetScheduleHistoryPage(ctx, scheduleId, int32(limit), "")
 }
 
