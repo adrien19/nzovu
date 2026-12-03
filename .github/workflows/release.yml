@@ -14,6 +14,10 @@ concurrency:
   group: nzovu-release
   cancel-in-progress: false
 
+# Release jobs never read or write the Actions cache: a dispatched release can
+# build a commit that has not been reviewed, and cache entries it saved would be
+# restored by later builds on the default branch.
+#
 # Jobs receive read-only access unless they publish, so build, test and scan
 # tooling never holds credentials that can alter releases or packages.
 permissions:
@@ -94,7 +98,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make check-linter
       - run: make ci-lint
       - run: make check-go-toolchain
@@ -110,7 +114,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test
 
   sqlite-tests:
@@ -121,7 +125,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test-sqlite
 
   race-tests:
@@ -132,7 +136,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make test-race
 
   integration-tests:
@@ -143,7 +147,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test-integration
 
   sqlite-integration-tests:
@@ -154,7 +158,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test-integration-sqlite
 
   e2e-tests:
@@ -165,7 +169,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test-e2e
 
   migration-tests:
@@ -176,7 +180,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make ci-test-migrations
 
   vulnerability-scan:
@@ -187,7 +191,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "${{ needs.prepare-release.outputs.commit }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: { go-version-file: go.mod, cache: true }
+        with: { go-version-file: go.mod, cache: false }
       - run: make vulncheck
 
   release-gates:
