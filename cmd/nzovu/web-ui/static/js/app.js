@@ -6,6 +6,18 @@ document.addEventListener('click', (e) => {
   navigator.clipboard.writeText(el.getAttribute('data-copy') || '').catch(() => { });
 });
 
+// Modals close through data attributes because the CSP blocks inline handlers.
+// A click inside the panel closes it only through an explicit dismiss control.
+document.addEventListener('click', (e) => {
+  if (!(e.target instanceof Element)) return;
+  const trigger = e.target.closest('[data-modal-dismiss]');
+  if (!trigger) return;
+  const panel = e.target.closest('[data-modal-panel]');
+  if (panel && !panel.contains(trigger)) return;
+  const container = document.getElementById(trigger.getAttribute('data-modal-dismiss') || '');
+  if (container) container.replaceChildren();
+});
+
 document.addEventListener('submit', (e) => {
   const form = e.target;
   if (!(form instanceof HTMLFormElement)) return;
