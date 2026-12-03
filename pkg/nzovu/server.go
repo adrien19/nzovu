@@ -363,8 +363,8 @@ func calendarValidationIssue(err error) *queueservice_pb.ValidationIssue {
 		issue.Field = "exceptions"
 	}
 	if match := calendarRuleErrorPattern.FindStringSubmatch(lower); len(match) == 2 {
-		if index, parseErr := strconv.Atoi(match[1]); parseErr == nil {
-			issue.RuleIndex = int32(index) //nolint:gosec // rule index parsed from the server's own validation message
+		if index, parseErr := strconv.ParseInt(match[1], 10, 32); parseErr == nil {
+			issue.RuleIndex = int32(index)
 			issue.Field = "rules"
 			issue.Suggestion = "correct the referenced calendar rule"
 		}

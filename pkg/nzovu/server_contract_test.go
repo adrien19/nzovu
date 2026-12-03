@@ -129,3 +129,13 @@ func TestRegisterSchemaAcceptsJSONSchema(t *testing.T) {
 	require.Equal(t, int32(1), response.GetVersion())
 	require.Equal(t, createdAt.UnixMilli(), response.GetCreatedAt())
 }
+
+func TestCalendarValidationIssueIgnoresOutOfRangeRuleIndex(t *testing.T) {
+	issue := calendarValidationIssue(errors.New("invalid calendar: rule 3 has no days"))
+	require.Equal(t, int32(3), issue.GetRuleIndex())
+	require.Equal(t, "rules", issue.GetField())
+
+	issue = calendarValidationIssue(errors.New("invalid calendar: rule 4294967297 has no days"))
+	require.Equal(t, int32(-1), issue.GetRuleIndex(), "an index beyond int32 must keep the no-rule sentinel instead of wrapping")
+	require.Equal(t, "calendar_schedule", issue.GetField())
+}

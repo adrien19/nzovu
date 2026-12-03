@@ -152,6 +152,15 @@ func TestClientOptionsTransportAndCredentials(t *testing.T) {
 		}
 	})
 
+	t.Run("missing credential error omits the configured name", func(t *testing.T) {
+		pastedKey := "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+		t.Setenv(pastedKey, "")
+		_, err := clientOptions(Cluster{BrokerAddress: "localhost:9000", TransportMode: TransportTLS, APIKeyEnv: pastedKey})
+		if err == nil || strings.Contains(err.Error(), pastedKey) {
+			t.Fatalf("error must not echo the configured variable name, got %v", err)
+		}
+	})
+
 	t.Run("per-cluster API key reference", func(t *testing.T) {
 		t.Setenv("PRODUCTION_NZOVU_KEY", "cluster-secret")
 		opts, err := clientOptions(Cluster{BrokerAddress: "localhost:9000", TransportMode: TransportPlaintext, APIKeyEnv: "PRODUCTION_NZOVU_KEY"})
