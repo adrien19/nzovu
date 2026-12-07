@@ -40,7 +40,7 @@ RUN target_os="${TARGETOS:-$(go env GOOS)}" && \
     main.go
 
 ## Runtime stage - minimal image with just the binary
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG VERSION=dev
 ARG GIT_COMMIT=unknown
